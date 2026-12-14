@@ -8,7 +8,8 @@
 (function () {
   "use strict";
   var C = window.CSC_CONFIG || {};
-  var META = "cosasicena.sync", SAFE = "cosasicena.messa-da-parte";
+  var META = "cosasicena.sync", SAFE = "cosasicena.messa-da-parte", BUCKET = "foto";
+  function phPath(key) { return hid + "/" + String(key).replace(/[^A-Za-z0-9_-]/g, "_") + ".jpg" }
   var sb = null, api = null, user = null, hid = null, code = "", remoteAt = 0;
   var timer = null, busy = false, again = false, chan = null, mode = "login", msg = "";
 
@@ -221,8 +222,27 @@
     active: function () { return !!hid },
     showLogin: function () { var m = meta(); delete m.local; setMeta(m); if (user) afterLogin().catch(function (x) { api.toast(errText(x)) }); else showAuth("login") },
     logout: logout,
-    info: function () { var m = meta(); return { linked: !!hid, email: (user && user.email) || m.email || "", code: code, local: !!m.local, aside: aside() } },
+    info: function () { var m = meta(); return { hid: hid, linked: !!hid, email: (user && user.email) || m.email || "", code: code, local: !!m.local, aside: aside() } },
     putAside: putAside,
+    /* Foto nello spazio privato della casa (Supabase Storage, contenitore "foto", cartella = id della casa). */
+    photoUp: function (key, dataUrl) {
+      if (!hid) return Promise.reject(new Error("non collegata"));
+      var b = dataUrl.split(","), bin = atob(b[1]), u = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      var blob = new Blob([u], { type: "image/jpeg" });
+      return sb.storage.from(BUCKET).upload(phPath(key), blob, { upsert: true, contentType: "image/jpeg" }).then(function (r) { if (r.error) throw r.error });
+    },
+    photoDown: function (key) {
+      if (!hid) return Promise.reject(new Error("non collegata"));
+      return sb.storage.from(BUCKET).download(phPath(key)).then(function (r) {
+        if (r.error) throw r.error;
+        return new Promise(function (ok, ko) { var fr = new FileReader(); fr.onload = function () { ok(String(fr.result)) }; fr.onerror = ko; fr.readAsDataURL(r.data) });
+      });
+    },
+    photoDel: function (key) {
+      if (!hid) return Promise.reject(new Error("non collegata"));
+      return sb.storage.from(BUCKET).remove([phPath(key)]).then(function (r) { if (r.error) throw r.error });
+    },
     dropAside: function () { try { localStorage.removeItem(SAFE) } catch (e) {} },
     aside: aside
   };

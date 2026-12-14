@@ -19,3 +19,4 @@ I dati restano nel browser (`localStorage`, chiavi `cosasicena.v1` e `cosasicena
 1. Fase 1: codice della versione su claude.ai, senza chiamate a `window.claude`.
 2. Fase 2: installabile sulla Home e utilizzabile offline.
 3. Nuova interfaccia: stile Pop sera, cinque schede (Gusti e Livello sono nella scheda Tu), settimana per giorno, spesa a linguette, ricette a griglia, modalità cucina con dose nel passo e timer ad anello.
+5. App unica (dalla vecchia recipe app): stato, etichette, caratteristiche, porzioni, cucina e fonte delle ricette; diario "l'ho cucinata"; raccolte; frigo legato a menù, spesa e Oggi; foto delle ricette e dei piatti online (Supabase Storage, `supabase/setup-foto.sql`); import da testo che salva il link come fonte. Prove: `test/test-ricette.js`, `test/test-unica.js`, `test/test-foto.js`.

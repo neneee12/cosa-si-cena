@@ -1,0 +1,75 @@
+/* ---------- database finto ---------- */
+const db = { users: {}, households: {}, members: [], n: 0 };
+const st = { mute: false }; const pages = []; const files = {};
+const isMember = (uid, hid) => db.members.some(m => m.user_id === uid && m.household_id === hid);
+function pick(row, cols) { if (!cols || cols === '*') return { ...row }; const o = {}; cols.split(',').forEach(c => o[c.trim()] = row[c.trim()]); return o }
+async function handle(req) {
+  const { kind, uid } = req;
+  if (kind === 'signup') { if (db.users[req.email]) return { error: { message: 'User already registered' } };
+    const u = { id: 'u' + (++db.n), email: req.email }; db.users[req.email] = { ...u, password: req.password }; return { data: { user: u, session: { user: u } } } }
+  if (kind === 'login') { const u = db.users[req.email]; if (!u || u.password !== req.password) return { error: { message: 'Invalid login credentials' } };
+    const v = { id: u.id, email: u.email }; return { data: { user: v, session: { user: v } } } }
+  if (!uid) return { error: { message: 'not authenticated' } };
+  if (kind === 'rpc') {
+    if (req.name === 'create_household') {
+      const m = db.members.find(m => m.user_id === uid); if (m) return { data: [db.households[m.household_id]] };
+      const id = 'h' + (++db.n), h = { id, invite_code: 'AB' + (1000 + db.n), state: {}, updated_at: 0 };
+      db.households[id] = h; db.members.push({ household_id: id, user_id: uid }); return { data: [h] } }
+    if (req.name === 'join_household') {
+      const h = Object.values(db.households).find(h => h.invite_code === String(req.args.code || '').trim().toUpperCase());
+      if (!h) return { error: { message: 'Codice non trovato' } };
+      if (!isMember(uid, h.id)) db.members.push({ household_id: h.id, user_id: uid }); return { data: [h] } }
+  }
+  if (kind === 'st') {
+    const home = String(req.path || (req.paths || [])[0]).split('/')[0];
+    if (!isMember(uid, home)) return { error: { message: 'new row violates row-level security policy' } };
+    if (req.op === 'up') { files[req.path] = req.data; return { data: { path: req.path } } }
+    if (req.op === 'down') return files[req.path] ? { data: files[req.path] } : { error: { message: 'Object not found' } };
+    if (req.op === 'rm') { req.paths.forEach(p => delete files[p]); return { data: [] } }
+  }
+  const q = req.q;
+  if (q.table === 'members') { let rows = db.members.filter(m => m.user_id === uid); if (q.limit) rows = rows.slice(0, q.limit); return { data: rows.map(r => pick(r, q.cols)) } }
+  if (q.table === 'households') {
+    let rows = Object.values(db.households).filter(h => isMember(uid, h.id) && q.filters.every(([k, v]) => String(h[k]) === String(v)));
+    if (q.op === 'update') {
+      rows.forEach(h => Object.assign(h, JSON.parse(JSON.stringify(q.values))));
+      if (rows.length && !st.mute) for (const p of pages) p.evaluate(a => window.__rtFire && window.__rtFire(a), { id: rows[0].id, updated_at: rows[0].updated_at }).catch(() => {});
+      return { data: q.ret ? rows.map(r => pick(r, q.ret)) : null } }
+    if (q.single) return rows.length ? { data: pick(rows[0], q.cols) } : { error: { message: 'no rows' } };
+    return { data: rows.map(r => pick(r, q.cols)) }
+  }
+  return { error: { message: 'unknown' } };
+}
+const FAKE = () => {
+  const S = 'fake.session', ses = () => { try { return JSON.parse(localStorage.getItem(S)) } catch (e) { return null } };
+  const call = o => window.fakeDb(JSON.stringify({ ...o, uid: (ses() || { user: {} }).user.id })).then(JSON.parse);
+  const subs = [];
+  window.__rtFire = p => subs.forEach(s => { if (s.f === 'id=eq.' + p.id) s.cb({ new: p }) });
+  function Q(t) { this.q = { table: t, op: 'select', filters: [] } }
+  Q.prototype.select = function (c) { if (this.q.op === 'update') this.q.ret = c; else this.q.cols = c; return this };
+  Q.prototype.limit = function (n) { this.q.limit = n; return this };
+  Q.prototype.eq = function (k, v) { this.q.filters.push([k, v]); return this };
+  Q.prototype.single = function () { this.q.single = true; return this };
+  Q.prototype.update = function (o) { this.q.op = 'update'; this.q.values = o; return this };
+  Q.prototype.then = function (a, b) { return call({ kind: 'q', q: this.q }).then(a, b) };
+  window.CSC_FAKE_SUPABASE = {
+    auth: {
+      getSession: () => Promise.resolve({ data: { session: ses() } }),
+      signUp: o => call({ kind: 'signup', email: o.email, password: o.password }).then(r => { if (r.data) localStorage.setItem(S, JSON.stringify(r.data.session)); return r }),
+      signInWithPassword: o => call({ kind: 'login', email: o.email, password: o.password }).then(r => { if (r.data) localStorage.setItem(S, JSON.stringify(r.data.session)); return r }),
+      signOut: () => { localStorage.removeItem(S); return Promise.resolve({}) }
+    },
+    from: t => new Q(t),
+    storage: { from: () => ({
+      upload: (path, blob) => new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result)); fr.readAsDataURL(blob) }).then(d => call({ kind: 'st', op: 'up', path, data: d })),
+      download: path => call({ kind: 'st', op: 'down', path }).then(r => r.error ? r : fetch(r.data).then(x => x.blob()).then(b => ({ data: b }))),
+      remove: paths => call({ kind: 'st', op: 'rm', paths })
+    }) },
+    rpc: (name, args) => call({ kind: 'rpc', name, args: args || {} }),
+    channel: () => { const c = { on: (ev, o, cb) => { subs.push({ f: o.filter, cb }); return c }, subscribe: () => c }; return c },
+    removeChannel: () => { subs.length = 0 }
+  };
+};
+
+
+module.exports = { db, st, pages, files, handle, FAKE };

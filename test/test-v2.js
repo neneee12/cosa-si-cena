@@ -33,7 +33,7 @@ const srv = http.createServer((q, r) => { const p = path.join(root, decodeURICom
   const after = JSON.parse(await page.evaluate(() => localStorage.getItem('cosasicena.v1')));
   delete before.updatedAt; delete after.updatedAt;
   // campi nuovi aggiunti vuoti dalle versioni successive: non cambiano i dati
-  const fresh = o => { if (o.rmeta && !Object.keys(o.rmeta).length) delete o.rmeta; return o }; fresh(after);
+  const fresh = o => { ["rmeta", "photos"].forEach(k => { if (o[k] && !Object.keys(o[k]).length) delete o[k] }); ["cols", "fridge"].forEach(k => { if (Array.isArray(o[k]) && !o[k].length) delete o[k] }); return o }; fresh(after);
   ok(JSON.stringify(before) === JSON.stringify(after), 'i dati salvati dalla versione vecchia si aprono identici');
 
   // 3) schede e indirizzi
