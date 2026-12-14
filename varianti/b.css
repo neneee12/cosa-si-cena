@@ -1,0 +1,24 @@
+/* B. Ambra calda: monitor ambra, testo in un sans leggibile, titoli e numeri restano in VT323 */
+:root:root:root{--bg:#15110b;--surface:#1d1810;--ink:#efe3c8;--muted:#a8977a;--line:#3a2f1e;--accent:#e9ad52;--accent-ink:#1a1309;--soft:#2d2314;
+ --ticket:#f2c97a;--ticket-ink:#f5dcaa;--ticket-soft:#2a2212;--own:#8cc0c6;--own-soft:#14211f;--warn:#e88a6d;--warn-soft:#2e1a12;--gap:var(--surface);
+ --f-body:"IBM Plex Sans",-apple-system,system-ui,sans-serif;color-scheme:dark}
+body{font-size:16px}
+body::after{background:repeating-linear-gradient(0deg,rgba(255,200,120,.018) 0 1px,transparent 1px 3px)}
+h1{text-transform:none;font-size:clamp(42px,12vw,54px)}
+h2{text-transform:none;letter-spacing:0;font-size:16px;font-weight:600}
+h2::before{content:"› "}
+.eyebrow{text-transform:none;letter-spacing:.01em;font-size:13px}
+.dish{text-transform:none;font-size:42px}
+.btn{font-weight:600}
+.btn.big{text-transform:none;letter-spacing:0;font-size:18px}
+.card,.btn,.seg,.pill,.chip,input[type=text],input[type=time],select,textarea,.ticket,.cm .timer,.cm .tb,.star{border-radius:10px}
+.seg button:first-child{border-radius:9px 0 0 9px}.seg button:last-child{border-radius:0 9px 9px 0}
+.pill{border-radius:999px}
+.bar,.bar i{border-radius:4px}
+.ascii{font-family:"IBM Plex Mono",monospace;font-size:14px}
+.hud{border-color:color-mix(in srgb,var(--accent) 45%,transparent)}
+.tabs{border-top-color:var(--line)}
+.tabs button{text-transform:none;font-size:11px}
+.tabs button[aria-current="page"]{border-top-color:transparent;border-radius:10px}
+label.f{text-transform:none;letter-spacing:0;font-size:13px}
+.cm .stepx{font-size:23px}

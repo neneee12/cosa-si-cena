@@ -1,0 +1,14 @@
+/* 2. Trattoria anni '70: pomodoro, oliva e senape, titoli morbidi e tondi */
+:root:root:root{--bg:#f6efe3;--surface:#fffaf2;--ink:#2e2018;--muted:#7a6656;--line:#eadfcd;--track:#efe4d2;
+ --accent:#d4472a;--accent-ink:#fffaf2;--soft:#fbe3da;
+ --ticket:#c98a12;--ticket-ink:#6b4a0a;--ticket-soft:#fcefd2;--own:#5f7330;--own-soft:#ecf0dc;--warn:#b8361f;--warn-soft:#fbe1da;
+ --shadow:0 1px 0 #eadfcd,0 6px 16px rgba(90,50,20,.06);--r:20px;--r-sm:14px;
+ --f-body:"Nunito",-apple-system,system-ui,sans-serif;--f-display:"Fraunces",Georgia,serif}
+h1{font-weight:700;font-size:38px;letter-spacing:-.01em}
+.dish{font-weight:600;font-size:31px;letter-spacing:-.01em}
+.big-time{font-family:"Fraunces",Georgia,serif;font-weight:600;color:var(--accent)}
+h2{font-weight:800}
+.btn,.seg,.seg button{border-radius:999px}
+.btn.big{border-radius:999px}
+.hud{background:linear-gradient(180deg,#fcefd2,var(--surface) 75%)}
+.tabs button[aria-current="page"]{color:var(--accent)}

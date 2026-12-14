@@ -1,0 +1,25 @@
+/* 3. Pop pastello: colori allegri da gioco, bordi spessi e ombre piene, titoli tondi */
+:root:root:root{--bg:#fff6ec;--surface:#ffffff;--ink:#221a2e;--muted:#6f6680;--line:#221a2e;--track:#f1ebf7;
+ --accent:#2bb39a;--accent-ink:#ffffff;--soft:#dcf5ef;
+ --ticket:#f2a516;--ticket-ink:#6b4500;--ticket-soft:#fff0c9;--own:#7b6cf6;--own-soft:#ece9ff;--warn:#f0644b;--warn-soft:#ffe3dc;
+ --shadow:4px 4px 0 #221a2e;--r:18px;--r-sm:12px;
+ --f-body:"Nunito",-apple-system,system-ui,sans-serif;--f-display:"Fredoka","Nunito",system-ui,sans-serif}
+.card,.ticket{border:2px solid var(--ink)}
+.ticket{box-shadow:var(--shadow)}
+h1{font-weight:600;font-size:40px;letter-spacing:0}
+.dish{font-weight:600;font-size:30px;letter-spacing:0}
+.big-time{font-weight:600;color:var(--ink)}
+h2{font-weight:800}
+.btn{border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink);font-weight:700}
+.btn.p{background:var(--accent);border-color:var(--ink)}
+.btn.g{box-shadow:none;border-color:transparent}
+.seg{border:2px solid var(--ink);background:var(--surface)}
+.seg button[aria-pressed="true"]{background:var(--ticket);color:var(--ink);box-shadow:none}
+.pill{background:var(--track);color:var(--ink)}
+.pill.tk{background:var(--ticket-soft);color:var(--ticket-ink)}
+.hud{background:linear-gradient(135deg,#fff0c9,#ece9ff)}
+.meter{border:2px solid var(--ink);height:14px;background:var(--surface)}
+.list li{border-top:1px dashed #cfc6dc}
+.tabs{border-top:2px solid var(--ink)}
+.tabs button[aria-current="page"]{color:var(--ink);background:var(--ticket-soft)}
+.cm .timer{border:2px solid var(--ink)}

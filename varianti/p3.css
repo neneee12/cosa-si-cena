@@ -1,0 +1,29 @@
+/* Pop sera: la stessa idea al buio (sarebbe il tema scuro automatico) */
+:root:root:root{--bg:#1c1730;--surface:#2a2344;--ink:#fff3e6;--muted:#b8aed0;--line:#0c0918;--track:#3a3159;
+ --accent:#4fd1b5;--accent-ink:#0c0918;--soft:#20463f;
+ --ticket:#ffc94d;--ticket-ink:#ffe3a3;--ticket-soft:#3d3220;--own:#a79bff;--own-soft:#2f2a52;--warn:#ff7a66;--warn-soft:#4a2526;
+ --shadow:4px 4px 0 #0c0918;--r:18px;--r-sm:12px;color-scheme:dark;
+ --f-body:"Nunito",-apple-system,system-ui,sans-serif;--f-display:"Fredoka","Nunito",system-ui,sans-serif}
+.hud{background:linear-gradient(135deg,#3d3220,#2f2a52)}
+.seg button[aria-pressed="true"]{color:#0c0918}
+.tabs button[aria-current="page"]{color:#0c0918}
+.meter{background:var(--track)}
+.list li{border-top-color:#4a4068}
+.card,.ticket{border:2px solid var(--line)}
+.ticket{box-shadow:var(--shadow)}
+h1{font-weight:600;font-size:40px;letter-spacing:0}
+.dish{font-weight:600;font-size:30px;letter-spacing:0}
+.big-time{font-weight:600;color:var(--ink)}
+h2{font-weight:800}
+.btn{border:2px solid var(--line);box-shadow:2px 2px 0 var(--line);font-weight:700}
+.btn.p{background:var(--accent);border-color:var(--line)}
+.btn.g{box-shadow:none;border-color:transparent}
+.seg{border:2px solid var(--line);background:var(--surface)}
+.seg button[aria-pressed="true"]{background:var(--ticket);color:var(--ink);box-shadow:none}
+.pill{background:var(--track);color:var(--ink)}
+.pill.tk{background:var(--ticket-soft);color:var(--ticket-ink)}
+.meter{border:2px solid var(--line);height:14px;background:var(--surface)}
+.list li{border-top:1px dashed #cfc6dc}
+.tabs{border-top:2px solid var(--line)}
+.tabs button[aria-current="page"]{background:var(--ticket)}
+.cm .timer{border:2px solid var(--line)}

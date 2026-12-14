@@ -1,0 +1,25 @@
+/* Pop lilla e corallo */
+:root:root:root{--bg:#f3eeff;--surface:#ffffff;--ink:#241a3a;--muted:#6d6385;--line:#241a3a;--track:#ece6fa;
+ --accent:#ff6f61;--accent-ink:#ffffff;--soft:#ffe3df;
+ --ticket:#ffbf3c;--ticket-ink:#6b4500;--ticket-soft:#fff1cc;--own:#3cc6a8;--own-soft:#d9f6ee;--warn:#e14b5a;--warn-soft:#ffe0e3;
+ --shadow:4px 4px 0 #241a3a;--r:18px;--r-sm:12px;
+ --f-body:"Nunito",-apple-system,system-ui,sans-serif;--f-display:"Fredoka","Nunito",system-ui,sans-serif}
+.hud{background:linear-gradient(135deg,#ffe3df,#e6dcff)}
+.card,.ticket{border:2px solid var(--ink)}
+.ticket{box-shadow:var(--shadow)}
+h1{font-weight:600;font-size:40px;letter-spacing:0}
+.dish{font-weight:600;font-size:30px;letter-spacing:0}
+.big-time{font-weight:600;color:var(--ink)}
+h2{font-weight:800}
+.btn{border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink);font-weight:700}
+.btn.p{background:var(--accent);border-color:var(--ink)}
+.btn.g{box-shadow:none;border-color:transparent}
+.seg{border:2px solid var(--ink);background:var(--surface)}
+.seg button[aria-pressed="true"]{background:var(--ticket);color:var(--ink);box-shadow:none}
+.pill{background:var(--track);color:var(--ink)}
+.pill.tk{background:var(--ticket-soft);color:var(--ticket-ink)}
+.meter{border:2px solid var(--ink);height:14px;background:var(--surface)}
+.list li{border-top:1px dashed #cfc6dc}
+.tabs{border-top:2px solid var(--ink)}
+.tabs button[aria-current="page"]{color:var(--ink);background:var(--ticket-soft)}
+.cm .timer{border:2px solid var(--ink)}

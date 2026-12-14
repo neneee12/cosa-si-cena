@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cosa si cena: nuova interfaccia</title>
+<meta name="claude:search" content="Mockup della nuova interfaccia dell'app Cosa si cena, in stile Pop sera a basso contrasto: viola scuro, menta, giallo e lilla, titoli tondi. Cinque schermate da telefono (Oggi, Settimana, Spesa, Ricette, modalità cucina) con accanto cosa cambia rispetto a oggi.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700;800&display=swap">
+<style>
+:root{
+  --pg:#17131f;--pg-ink:#ece6f3;--pg-mut:#a49db3;
+  --bg:#231e33;--sf:#2c2640;--sf2:#352e4b;--ink:#eee8f5;--mut:#a79fbb;--line:#41395a;
+  --mint:#74d3bd;--mint-s:#2a4743;--yel:#f2cd76;--yel-s:#463c28;--lil:#b3a8f2;--lil-s:#383257;--cor:#ef9a86;--cor-s:#4a2f33;
+  --r:20px;--sh:0 3px 0 rgba(8,5,16,.45);
+  color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--pg);color:var(--pg-ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding:32px 16px 64px}
+h1{font:600 clamp(34px,6vw,48px)/1.05 Fredoka,Nunito,sans-serif;margin:0 0 10px}
+.lead{max-width:66ch;color:var(--pg-mut);margin:0 0 8px}
+.pal{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 30px}
+.pal span{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--pg-mut);background:#211b2d;border-radius:999px;padding:5px 12px 5px 5px}
+.pal i{width:22px;height:22px;border-radius:999px;display:block}
+.screen{display:grid;grid-template-columns:minmax(0,390px) minmax(0,1fr);gap:28px 40px;align-items:start;padding:28px 0;border-top:1px solid #2b2438}
+@media(max-width:820px){.screen{grid-template-columns:minmax(0,1fr)}}
+.notes h2{font:600 28px/1.1 Fredoka,sans-serif;margin:0 0 6px}
+.notes .why{color:var(--pg-mut);margin:0 0 14px;max-width:60ch}
+.notes ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px;max-width:60ch}
+.notes li{background:#211b2d;border-radius:14px;padding:10px 14px}
+.notes li b{color:var(--mint)}
+.notes .src{font-size:14px;color:var(--pg-mut);margin-top:12px}
+.notes a{color:var(--lil)}
+
+/* telefono */
+.ph{width:100%;max-width:390px;background:var(--bg);color:var(--ink);border-radius:38px;border:8px solid #0b0910;overflow:hidden;position:relative;height:780px;display:flex;flex-direction:column;box-shadow:0 20px 50px rgba(0,0,0,.4)}
+.sc{flex:1;overflow:hidden;padding:44px 16px 0;display:flex;flex-direction:column;gap:12px}
+.top{display:flex;justify-content:space-between;align-items:flex-end}
+.top small{color:var(--mut);font-size:13px;font-weight:600}
+.top h3{font:600 32px/1 Fredoka,sans-serif;margin:2px 0 0}
+.av{display:flex;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:700;border-radius:999px;padding:4px 10px;background:var(--sf2);color:var(--ink);white-space:nowrap}
+.chip.y{background:var(--yel-s);color:var(--yel)}.chip.m{background:var(--mint-s);color:var(--mint)}.chip.l{background:var(--lil-s);color:var(--lil)}.chip.c{background:var(--cor-s);color:var(--cor)}
+.card{background:var(--sf);border:1.5px solid var(--line);border-radius:var(--r);padding:14px;box-shadow:var(--sh)}
+.days{display:flex;gap:6px}
+.day{flex:1;text-align:center;border-radius:14px;padding:6px 0 7px;background:var(--sf);border:1.5px solid var(--line);font-size:12px;color:var(--mut);font-weight:700}
+.day b{display:block;font:600 19px/1.1 Fredoka,sans-serif;color:var(--ink)}
+.day.on{background:var(--mint);border-color:var(--mint);color:#1b2a26}.day.on b{color:#13201c}
+.day.off{opacity:.45}
+.dot{display:block;width:5px;height:5px;border-radius:9px;background:var(--mint);margin:3px auto 0}.day.on .dot{background:#13201c}
+.hero{background:linear-gradient(160deg,#3a3260,#2c2640 65%);padding:16px}
+.lab{font-size:12px;font-weight:800;color:var(--mut);letter-spacing:.02em}
+.dish{font:600 27px/1.08 Fredoka,sans-serif;margin:4px 0 8px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sb{justify-content:space-between}
+.big{font:600 44px/1 Fredoka,sans-serif;color:var(--yel)}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;border-radius:16px;min-height:52px;font-weight:800;font-size:17px;border:1.5px solid var(--line);background:var(--sf2);color:var(--ink)}
+.btn.p{background:var(--mint);border-color:var(--mint);color:#13201c;box-shadow:var(--sh)}
+.btn.s{min-height:40px;font-size:14px;border-radius:12px;padding:0 12px}
+.seg{display:flex;background:var(--sf2);border-radius:13px;padding:3px;gap:3px}
+.seg span{flex:1;text-align:center;font-size:13px;font-weight:700;color:var(--mut);padding:6px 4px;border-radius:10px}
+.seg .on{background:var(--yel);color:#2a2112}
+.mini{display:flex;gap:12px;align-items:center}
+.tile{width:46px;height:46px;border-radius:14px;flex:none;display:grid;place-items:center}
+.tile svg{width:26px;height:26px}
+.mini .t{flex:1}
+.mini .t b{display:block;font-size:15px}
+.mini .t span{font-size:13px;color:var(--mut)}
+.ring{width:52px;height:52px;border-radius:99px;display:grid;place-items:center;background:conic-gradient(var(--yel) 0 62%,var(--sf2) 62% 100%);flex:none}
+.ring i{width:40px;height:40px;border-radius:99px;background:var(--sf);display:grid;place-items:center;font:600 16px Fredoka,sans-serif;font-style:normal}
+.tabs{display:grid;grid-template-columns:repeat(5,1fr);padding:8px 8px 22px;background:var(--sf);border-top:1.5px solid var(--line)}
+.tabs span{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;font-weight:700;color:var(--mut)}
+.tabs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tabs .on{color:var(--mint)}
+.tabs .on svg{background:var(--mint-s);border-radius:10px;padding:3px;width:34px;height:30px}
+.wk{display:flex;flex-direction:column;gap:9px}
+.wd{padding:11px 12px}
+.wd .h{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.wd .h b{font:600 18px Fredoka,sans-serif}
+.slot{display:flex;align-items:center;gap:10px;padding:5px 0}
+.slot .k{width:62px;font-size:12px;font-weight:800;color:var(--mut)}
+.slot .v{flex:1;font-size:14px;font-weight:700}
+.slot .v.mu{color:var(--mut);font-weight:600}
+.bar{height:9px;border-radius:9px;background:var(--sf2);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:9px;background:var(--mint)}
+.it{display:flex;align-items:center;gap:12px;padding:9px 2px;border-top:1px solid var(--line)}
+.it:first-of-type{border-top:0}
+.cb{width:26px;height:26px;border-radius:9px;border:2px solid var(--line);flex:none;display:grid;place-items:center}
+.cb.on{background:var(--mint);border-color:var(--mint)}
+.cb.on::after{content:"";width:10px;height:6px;border-left:2.5px solid #13201c;border-bottom:2.5px solid #13201c;transform:rotate(-45deg) translate(1px,-1px)}
+.it .n{flex:1;font-weight:700;font-size:15px}.it .n small{color:var(--mut);font-weight:600;margin-left:6px}
+.it.done .n{color:var(--mut);text-decoration:line-through}
+.it .p{font-size:14px;color:var(--mut);font-variant-numeric:tabular-nums}
+.ais{font-size:12px;font-weight:800;color:var(--lil);margin:8px 0 2px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.rc{border-radius:18px;background:var(--sf);border:1.5px solid var(--line);overflow:hidden}
+.rc .art{height:78px;display:grid;place-items:center}
+.rc .art svg{width:44px;height:44px}
+.rc .b{padding:8px 10px 10px}
+.rc .b b{display:block;font-size:14px;line-height:1.2;min-height:34px}
+.rc .b span{font-size:12px;color:var(--mut);font-weight:700}
+.scroll{display:flex;gap:6px;overflow:hidden}.scroll .chip{flex:none}
+.search{display:flex;align-items:center;gap:8px;background:var(--sf);border:1.5px solid var(--line);border-radius:14px;padding:10px 12px;color:var(--mut);font-size:15px}
+.prog{display:flex;gap:4px}.prog i{flex:1;height:6px;border-radius:9px;background:var(--sf2)}.prog i.on{background:var(--mint)}
+.step{font:600 25px/1.25 Fredoka,sans-serif;margin:6px 0}
+.step mark{background:var(--yel-s);color:var(--yel);border-radius:8px;padding:0 6px}
+.tmr{display:flex;align-items:center;gap:16px}
+.tring{width:118px;height:118px;border-radius:99px;flex:none;display:grid;place-items:center;background:conic-gradient(var(--mint) 0 72%,var(--sf2) 72% 100%)}
+.tring i{width:98px;height:98px;border-radius:99px;background:var(--sf);display:grid;place-items:center;font:600 30px Fredoka,sans-serif;font-style:normal}
+.timers{display:flex;gap:8px}
+.tm{border-radius:14px;padding:6px 12px;background:var(--sf);border:1.5px solid var(--line);font-size:12px;font-weight:700;color:var(--mut)}
+.tm b{display:block;font:600 19px Fredoka,sans-serif;color:var(--ink)}
+.tm.done{border-color:var(--cor);background:var(--cor-s)}.tm.done b{color:var(--cor)}
+.foot{margin-top:auto;display:grid;grid-template-columns:1fr 2fr;gap:10px;padding-bottom:28px}
+.note{font-size:14px;color:var(--pg-mut);margin-top:28px;max-width:70ch}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Cosa si cena, ripensata</h1>
+<p class="lead">Stile Pop sera con meno contrasto: viola scuro invece del nero, bordi tenui invece che neri, ombre leggere. Anche l'interfaccia cambia, prendendo le idee migliori dalle app di menù e spesa più usate. Le funzioni restano tutte, cambia dove stanno e come si vedono.</p>
+<div class="pal" id="pal"></div>
+<div id="screens"></div>
+<p class="note">Mockup statico con dati di esempio dalle tue ricette. Nell'app vera restano tutti i testi e le funzioni di oggi: cambia la disposizione. Le icone dei piatti sono disegni semplici per tipo (pasta, riso, zuppa, uova, altro), perché le ricette non hanno foto.</p>
+</div>
+<script>
+{
+const P=[["#231e33","Sfondo"],["#2c2640","Schede"],["#74d3bd","Menta, azioni"],["#f2cd76","Giallo, orari e punti"],["#b3a8f2","Lilla, soldi tuoi"],["#ef9a86","Corallo, avvisi"]];
+document.getElementById("pal").innerHTML=P.map(p=>`<span><i style="background:${p[0]}"></i>${p[1]}</span>`).join("");
+const IC={
+ oggi:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+ set:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+ spesa:'<path d="M5 7h14l-1.5 11a2 2 0 0 1-2 1.7H8.5a2 2 0 0 1-2-1.7L5 7zM9 7a3 3 0 0 1 6 0"/>',
+ ric:'<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5zM4 19a2 2 0 0 1 2-2h13"/>',
+ tu:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>'};
+const tabs=on=>`<div class="tabs">${[["oggi","Oggi"],["set","Settimana"],["spesa","Spesa"],["ric","Ricette"],["tu","Tu"]].map(t=>`<span class="${t[0]===on?"on":""}"><svg viewBox="0 0 24 24">${IC[t[0]]}</svg>${t[1]}</span>`).join("")}</div>`;
+const ART={
+ pasta:['var(--yel-s)','var(--yel)','<path d="M8 6c0 4 8 4 8 8s-8 4-8 8M12 4c0 4 8 4 8 8M4 8c0 4 8 4 8 8" fill="none" stroke-width="2.2" stroke-linecap="round"/>'],
+ riso:['var(--lil-s)','var(--lil)','<path d="M5 14h22a11 9 0 0 1-22 0z" fill="none" stroke-width="2.2"/><circle cx="12" cy="10" r="1.6"/><circle cx="17" cy="8" r="1.6"/><circle cx="21" cy="11" r="1.6"/>'],
+ zuppa:['var(--cor-s)','var(--cor)','<path d="M4 14h24a12 10 0 0 1-24 0zM12 5c-2 2 2 3 0 6M18 5c-2 2 2 3 0 6" fill="none" stroke-width="2.2" stroke-linecap="round"/>'],
+ uova:['var(--mint-s)','var(--mint)','<ellipse cx="16" cy="17" rx="9" ry="11" fill="none" stroke-width="2.2"/><circle cx="16" cy="19" r="4"/>'],
+ altro:['var(--sf2)','var(--ink)','<circle cx="16" cy="16" r="11" fill="none" stroke-width="2.2"/><path d="M10 16h12M16 10v12" stroke-width="2.2" stroke-linecap="round"/>']};
+const art=(b,s)=>{const a=ART[b];return`<svg viewBox="0 0 32 32" style="stroke:${a[1]};fill:${a[1]}">${a[2]}</svg>`};
+const tile=b=>`<div class="tile" style="background:${ART[b][0]}">${art(b)}</div>`;
+const days=on=>`<div class="days">${[["Do",13],["Lu",14],["Ma",15],["Me",16],["Gi",17],["Ve",18],["Sa",19]].map((d,i)=>`<div class="day ${i===on?"on":""} ${i>4?"off":""}">${d[0]}<b>${d[1]}</b>${i<5?'<span class="dot"></span>':""}</div>`).join("")}</div>`;
+
+const S=[
+{id:"oggi",t:"Oggi",why:"La schermata che apri tutte le sere: deve dirti in un colpo d'occhio cosa cucini e quando iniziare.",
+ pts:["<b>Striscia dei giorni</b> in alto, come nei planner di Samsung Food e Mealime: tocchi un giorno e vedi quella cena. Venerdì e sabato sono spenti perché sono liberi.","<b>La cena di stasera è la protagonista</b>: nome grande, ora di inizio in giallo, un solo pulsante grande per cucinare. Cucino, Fuori e Delivery stanno sotto, in piccolo.","<b>Livello compatto</b>: XP, serie ed energia diventano tre pastiglie. Il dettaglio completo va nella scheda Tu.","Pranzo e colazione diventano due righe compatte con l'icona del piatto."],
+ html:`<div class="sc"><div class="top"><div><small>Lunedì 14 dicembre</small><h3>Stasera</h3></div><div class="av"><span class="chip y">Lv 3</span><span class="chip m">serie 4</span></div></div>
+ ${days(1)}
+ <div class="card hero"><div class="row sb"><span class="lab">CENA · 25 MIN · ≈ 3,20 €</span><span class="chip l">Vegetariana</span></div>
+ <p class="dish">Uova al pomodoro (shakshuka)</p>
+ <div class="row sb"><div><div class="lab">INIZIA ALLE</div><div class="big">20:05</div></div><div style="text-align:right"><div class="lab">CENA ALLE</div><div style="font:600 22px Fredoka">20:30</div></div></div>
+ <div class="btn p" style="margin-top:12px">Cucina ora</div>
+ <div class="row" style="margin-top:10px"><div class="seg" style="flex:1"><span class="on">Cucino</span><span>Fuori</span><span>Delivery</span></div></div>
+ <div class="row" style="margin-top:8px"><span class="btn s">Cambia</span><span class="btn s">Ingredienti</span><span class="btn s">Corta</span></div></div>
+ <div class="card"><div class="mini">${tile("altro")}<div class="t"><span>Pranzo · 13:00</span><b>Lo scrivi tu</b></div><span class="chip">Libero</span></div>
+ <div class="mini" style="margin-top:10px">${tile("uova")}<div class="t"><span>Colazione</span><b>Yogurt, frutta e cereali</b></div></div></div>
+ </div>${tabs("oggi")}`},
+{id:"set",t:"Settimana",why:"Oggi le cene, i pranzi e le colazioni sono tre liste separate, una sotto l'altra. Lo studio di UX sul meal planning dice che un piano a tabella sembra pesante: meglio vedere ogni giorno intero insieme.",
+ pts:["<b>Un riquadro per giorno</b> con cena, pranzo e colazione insieme, come fanno Plan to Eat e Mealime.","<b>Riepilogo in alto</b>: costo delle cene, piatti di carne o pesce e cene fuori, con barra del budget.","Tocchi una riga per cambiarla; il pulsante Proponi menù resta in alto."],
+ src:'Fonte: <a href="https://uxdesign.cc/ux-case-study-designing-a-better-meal-planning-experience-96a96ef8d3c3">caso di studio su uxdesign.cc</a>',
+ html:`<div class="sc"><div class="top"><div><small>13 – 17 dicembre</small><h3>Settimana</h3></div><span class="btn s" style="background:var(--mint);color:#13201c;border-color:var(--mint)">Proponi</span></div>
+ <div class="card"><div class="row sb"><span class="lab">CENE ≈ 16,40 € SU 63 €</span><span class="chip">fuori 0/2</span></div><div class="bar" style="margin-top:8px"><i style="width:26%"></i></div><div class="row" style="margin-top:8px"><span class="chip y">carne o pesce 1</span><span class="chip l">4 vegetariane</span></div></div>
+ <div class="wk">${[["Domenica 13","Risotto ai funghi","riso","—",""],["Lunedì 14","Shakshuka","uova","Lo scrivi tu","Yogurt e cereali"],["Martedì 15","Pasta e ceci","zuppa","Fuori","Cappuccino e brioche"],["Mercoledì 16","Salmone, spinaci e riso","altro","Gnocchi gorgonzola","Porridge e mela"]].map(d=>`<div class="card wd"><div class="h"><b>${d[0]}</b>${tile(d[2]).replace('class="tile"','class="tile" style="width:30px;height:30px;border-radius:9px;background:'+ART[d[2]][0]+'"')}</div>
+ <div class="slot"><span class="k">CENA</span><span class="v">${d[1]}</span></div>${d[3]!=="—"?`<div class="slot"><span class="k">PRANZO</span><span class="v ${d[3]==="Fuori"||d[3]==="Lo scrivi tu"?"mu":""}">${d[3]}</span></div><div class="slot"><span class="k">COLAZIONE</span><span class="v mu">${d[4]}</span></div>`:""}</div>`).join("")}</div>
+ </div>${tabs("set")}`},
+{id:"spesa",t:"Spesa",why:"Al supermercato serve una lista veloce da spuntare con una mano. Le app più usate ordinano per reparto e mostrano quanto manca.",
+ pts:["<b>Due linguette</b>: spesa grande di domenica e spesa fresca di mercoledì, invece di due blocchi uno sotto l'altro.","<b>Barra di avanzamento</b> (8 di 21) e caselle grandi da spuntare.","Il riquadro di buoni e soldi propri diventa più compatto: il listino prezzi e il registro delle spese restano più in basso."],
+ src:'Fonte: <a href="https://screensdesign.com/showcase/mealime-meal-plans-recipes">schermate di Mealime</a>',
+ html:`<div class="sc"><div class="top"><div><small>Settimana 13 – 17</small><h3>Spesa</h3></div><span class="chip y">≈ 38,20 €</span></div>
+ <div class="seg"><span class="on">Domenica · grande</span><span>Mercoledì · fresca</span></div>
+ <div class="card"><div class="row sb"><span class="lab">8 DI 21 PRESI</span><span class="lab" style="color:var(--yel)">BUONI 40 € · TUOI 0 €</span></div><div class="bar" style="margin-top:8px"><i style="width:38%"></i></div></div>
+ <div class="card" style="padding:10px 14px"><div class="ais">FRUTTA E VERDURA</div>
+ ${[["Funghi champignon","550 g","3,50 €",1],["Cipolla","3","0,75 €",1],["Peperone","1","0,90 €",0],["Zucca","400 g","1,00 €",0]].map(i=>`<div class="it ${i[3]?"done":""}"><span class="cb ${i[3]?"on":""}"></span><span class="n">${i[0]}<small>${i[1]}</small></span><span class="p">${i[2]}</span></div>`).join("")}
+ <div class="ais">LATTICINI E UOVA</div>
+ ${[["Uova","4","1,10 €",0],["Parmigiano","60 g","1,20 €",0]].map(i=>`<div class="it"><span class="cb"></span><span class="n">${i[0]}<small>${i[1]}</small></span><span class="p">${i[2]}</span></div>`).join("")}</div>
+ </div>${tabs("spesa")}`},
+{id:"ric",t:"Ricette",why:"Oggi le ricette sono una lista di testo. Le app di ricette usano una griglia di schede, filtri a pastiglia e la ricerca in alto.",
+ pts:["<b>Griglia a due colonne</b> con un disegno per tipo di piatto, dato che le ricette non hanno foto. Tempo, costo e voto sotto il nome.","<b>Filtri a pastiglia</b> che scorrono in orizzontale: Tutte, Veloci, Vegetariane, Carne e pesce, Di stagione.","La tua ricetta ha l'etichetta Tua; Nuova ricetta e Importa da Instagram stanno in un pulsante in alto."],
+ html:`<div class="sc"><div class="top"><div><small>26 di base · 3 tue</small><h3>Ricette</h3></div><span class="btn s" style="background:var(--mint);color:#13201c;border-color:var(--mint)">+ Nuova</span></div>
+ <div class="search"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>Cerca un piatto o un ingrediente</div>
+ <div class="scroll"><span class="chip m">Tutte</span><span class="chip">Veloci</span><span class="chip">Vegetariane</span><span class="chip">Carne e pesce</span><span class="chip">Di stagione</span></div>
+ <div class="grid">${[["Pasta e broccoli","pasta","25 min · 2,25 €","★ 4,5"],["Risotto alla zucca","riso","40 min · 3,20 €",""],["Zuppa di lenticchie rosse","zuppa","35 min · 2,40 €","★ 5"],["Frittata di patate","uova","30 min · 3,45 €",""],["Curry di ceci e spinaci","altro","30 min · 5,55 €","Tua"],["Pasta al pomodoro","pasta","15 min · 2,65 €","★ 4"]].map(r=>`<div class="rc"><div class="art" style="background:${ART[r[1]][0]}">${art(r[1])}</div><div class="b"><b>${r[0]}</b><div class="row sb"><span>${r[2]}</span>${r[3]?`<span class="chip ${r[3]==="Tua"?"l":"y"}" style="font-size:11px;padding:2px 7px">${r[3]}</span>`:""}</div></div></div>`).join("")}</div>
+ </div>${tabs("ric")}`},
+{id:"cm",t:"Modalità cucina",why:"Si usa con le mani sporche e il telefono appoggiato: testo grande, pochi pulsanti, timer chiari.",
+ pts:["<b>La dose dentro il passo</b>, evidenziata in giallo: non serve aprire gli ingredienti per sapere quanta pasta buttare.","<b>Timer ad anello</b> grande, e gli altri timer attivi in una fila in alto con nome e tempo; quello scaduto diventa corallo.","Indietro e Avanti grandi in basso, raggiungibili col pollice; Tutti i passi per vedere la ricetta intera e tornare allo stesso punto."],
+ src:'Fonte: <a href="https://screensdesign.com/articles/recipe-cooking-mode-step-navigation-ux/">linee guida sulla modalità cucina, screensdesign.com</a>',
+ html:`<div class="sc"><div class="row sb"><div><small style="color:var(--mut);font-weight:700;font-size:13px">Passo 3 di 6</small><div style="font-weight:800">Pasta e broccoli</div></div><span class="btn s">Esci</span></div>
+ <div class="prog"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div>
+ <div class="timers"><div class="tm done">Passo 2 · broccoli<b>Scaduto</b></div><div class="tm">Passo 1 · acqua<b>pronta</b></div></div>
+ <p class="step">Nella stessa acqua butta <mark>180 g di pasta corta</mark> e cuocila.</p>
+ <div class="card tmr"><div class="tring"><i>07:12</i></div><div style="display:flex;flex-direction:column;gap:8px;flex:1"><span class="btn s" style="background:var(--yel);color:#2a2112;border-color:var(--yel)">Pausa</span><span class="btn s">Da capo</span></div></div>
+ <div class="row"><span class="btn s">Ingredienti</span><span class="btn s">Tutti i passi</span></div>
+ <div class="foot"><div class="btn">Indietro</div><div class="btn p">Avanti</div></div>
+ </div>`}];
+document.getElementById("screens").innerHTML=S.map(s=>`<section class="screen" id="${s.id}"><div class="ph">${s.html}</div><div class="notes"><h2>${s.t}</h2><p class="why">${s.why}</p><ul>${s.pts.map(p=>`<li>${p}</li>`).join("")}</ul>${s.src?`<p class="src">${s.src}</p>`:""}</div></section>`).join("")+
+`<section class="screen"><div class="notes" style="grid-column:1/-1"><h2>Gusti e Livello diventano «Tu»</h2><p class="why">Sei schede in basso sono tante su un iPhone: le scritte diventano minuscole. Gusti e Livello si aprono poco, quindi li unisco in una scheda Tu, con due sezioni: Gusti e budget, Livello e ricordi. Restano tutte le funzioni, compresi backup e azzeramento. Se preferisci tenere sei schede, si può.</p></div></section>`;
+}
+</script>
+</body>
+</html>

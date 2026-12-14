@@ -1,0 +1,23 @@
+/* C. Carta da terminale: retrò chiaro, verde salvia su carta, ombre squadrate da vecchio computer */
+:root:root:root{--bg:#e8ead6;--surface:#f6f7ec;--ink:#22301f;--muted:#5f6e57;--line:#c3cbab;--accent:#3f7a3a;--accent-ink:#f6f7ec;--soft:#dbe6c6;
+ --ticket:#99680f;--ticket-ink:#5a3d0a;--ticket-soft:#f3e9cf;--own:#2f5f7a;--own-soft:#dde8ec;--warn:#b04a37;--warn-soft:#f4e0d9;--gap:var(--surface);
+ --f-body:"IBM Plex Sans",-apple-system,system-ui,sans-serif;color-scheme:light}
+body{font-size:16px}
+body::after{display:none}
+h1{text-transform:none;font-size:clamp(42px,12vw,54px);color:var(--ink)}
+h1::before{color:var(--accent)}
+h2{text-transform:none;letter-spacing:0;font-size:16px;font-weight:600}
+.eyebrow{text-transform:none;letter-spacing:.01em;font-size:13px}
+.dish{text-transform:none;font-size:42px;color:var(--ink)}
+.card,.ticket{border-radius:8px;box-shadow:3px 3px 0 var(--line)}
+.btn,.seg,.pill,.chip,input[type=text],input[type=time],select,textarea,.cm .timer,.cm .tb,.star{border-radius:8px}
+.seg button:first-child{border-radius:7px 0 0 7px}.seg button:last-child{border-radius:0 7px 7px 0}
+.btn.p{box-shadow:2px 2px 0 color-mix(in srgb,var(--accent) 45%,#000)}
+.btn.big{text-transform:none;letter-spacing:0;font-size:18px}
+.bar,.bar i{border-radius:3px}
+.ascii{font-family:"IBM Plex Mono",monospace;font-size:14px}
+.hud{border-color:var(--accent)}
+.tabs{border-top-color:var(--line)}
+.tabs button{text-transform:none}
+.tabs button[aria-current="page"]{border-top-color:var(--accent)}
+label.f{text-transform:none;letter-spacing:0;font-size:13px}

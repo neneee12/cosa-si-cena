@@ -1,0 +1,18 @@
+/* A. Fosforo morbido: stesso verde su scuro, meno contrasto, meno maiuscole, angoli appena arrotondati */
+:root:root:root{--bg:#111a14;--surface:#16221a;--ink:#d3e6d8;--muted:#86a892;--line:#25392c;--accent:#79c896;--accent-ink:#0f1a13;--soft:#1b3324;
+ --ticket:#d6b46a;--ticket-ink:#e6cf9c;--ticket-soft:#272112;--own:#8fb5cc;--own-soft:#15232c;--warn:#e39a88;--warn-soft:#2c1a16;--gap:var(--surface);color-scheme:dark}
+body{font-size:15px}
+body::after{display:none}
+h1{text-transform:none;font-size:clamp(40px,12vw,52px)}
+h2{text-transform:none;letter-spacing:.01em;font-size:15px}
+.eyebrow{text-transform:none;letter-spacing:.02em;font-size:13px}
+.dish{text-transform:none;font-size:40px}
+.btn.big{text-transform:none;letter-spacing:0}
+.card,.btn,.seg,.pill,.chip,input[type=text],input[type=time],select,textarea,.ticket,.cm .timer,.cm .tb,.star{border-radius:6px}
+.seg button:first-child{border-radius:5px 0 0 5px}.seg button:last-child{border-radius:0 5px 5px 0}
+.bar,.bar i{border-radius:3px}
+.hud{border-color:var(--line);background:linear-gradient(180deg,var(--soft),var(--surface))}
+.tabs{border-top-color:var(--line)}
+.tabs button{text-transform:none}
+.tabs button[aria-current="page"]{border-top-color:transparent;border-radius:8px}
+label.f{text-transform:none;letter-spacing:0;font-size:13px}
