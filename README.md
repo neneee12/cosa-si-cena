@@ -1,28 +1,21 @@
 # Cosa si cena
 
-App web personale per il menù settimanale e la spesa. Nessuna libreria, nessun passaggio di build: i file di questa cartella sono già il sito.
+App web personale per il menù settimanale, la spesa e la modalità cucina. Nessuna libreria e nessun passaggio di build: i file di questa cartella sono già il sito, pubblicato con GitHub Pages.
 
 | File | Cosa contiene |
 | --- | --- |
-| `index.html` | La pagina: intestazione, contenitore delle schede, barra in basso |
-| `styles.css` | Tutto lo stile (tema terminale verde, tema chiaro automatico) |
+| `index.html` | La pagina: intestazione, contenuto, barra in basso |
+| `styles.css` | Stile Pop sera (viola scuro, menta, giallo, lilla) |
+| `fonts.css`, `fonts/` | Nunito e Fredoka incorporati, così funzionano anche senza rete |
 | `app.js` | Tutta la logica: ricette, menù, spesa, punti, parser, modalità cucina |
-| `.nojekyll` | Dice a GitHub Pages di pubblicare i file così come sono |
+| `manifest.webmanifest`, `icons/` | Installazione sulla schermata Home |
+| `sw.js` | Copia dell'app sul dispositivo per usarla offline. Quando cambi un file, aumenta `VERSION` |
+| `test/` | Prove automatiche con Playwright |
 
-## Fase 1 (questa versione)
+I dati restano nel browser (`localStorage`, chiavi `cosasicena.v1` e `cosasicena.photos`) e sono compatibili con i backup della versione su claude.ai.
 
-- Il codice è quello della versione su claude.ai dell'8 novembre 2026, diviso in tre file.
-- Tolte le chiamate a `window.claude`: i dati stanno solo nel browser (`localStorage`, chiavi `cosasicena.v1` e `cosasicena.photos`). In alto si legge "Salvato solo su questo dispositivo".
-- Tolto il codice di "Compila con Claude": fuori da claude.ai il pulsante non compariva comunque. Resta "Compila (gratis)".
-- Il backup copiato dalla scheda Livello della versione su claude.ai si incolla in Livello → "Ripristina da testo".
+## Storia
 
-## Provarla sul computer
-
-Basta aprire `index.html` con un doppio clic.
-
-## Pubblicarla con GitHub Pages
-
-1. Su github.com, in alto a destra, "+" → "New repository". Nome: `cosa-si-cena`. Visibilità: Public (sul piano gratuito Pages richiede un repository pubblico; dentro c'è solo il codice, nessun dato tuo).
-2. Nella pagina del repository: "Add file" → "Upload files". Trascina dentro `index.html`, `styles.css`, `app.js` e `.nojekyll`, poi "Commit changes".
-3. "Settings" → "Pages" → in "Branch" scegli `main` e cartella `/ (root)` → "Save".
-4. Dopo un minuto circa in alto compare il link, del tipo `https://<tuo-nome>.github.io/cosa-si-cena/`.
+1. Fase 1: codice della versione su claude.ai, senza chiamate a `window.claude`.
+2. Fase 2: installabile sulla Home e utilizzabile offline.
+3. Nuova interfaccia: stile Pop sera, cinque schede (Gusti e Livello sono nella scheda Tu), settimana per giorno, spesa a linguette, ricette a griglia, modalità cucina con dose nel passo e timer ad anello.

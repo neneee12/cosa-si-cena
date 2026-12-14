@@ -4,19 +4,33 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Cosa si cena</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=VT323&display=swap">
+<meta name="theme-color" content="#231e33">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cosa si cena">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+
+<link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <div class="shell">
-  <header class="top"><div><p class="eyebrow" id="dateline"></p><h1 id="ttl"></h1></div><div class="sync" id="sync"></div></header>
+  <header class="top"><div class="row sb" style="width:100%"><p class="eyebrow" id="dateline"></p><div class="hchips" id="hchips"></div></div><h1 id="ttl"></h1><div class="sync" id="sync"></div></header>
   <main id="main"></main>
 </div>
 <nav class="tabs" aria-label="Sezioni"><div class="in" id="tabs"></div></nav>
 <div id="ov"></div>
 <div id="toast" aria-live="polite"></div>
+
 <script src="app.js"></script>
+<script>
+/* Installazione offline: registra il service worker (solo su https o localhost). */
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+  window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}) });
+}
+</script>
 </body>
 </html>
