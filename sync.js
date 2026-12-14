@@ -168,10 +168,17 @@
     var pat = mine ? Number(mine.updated_at) || 0 : 0, rP = mine && pat && hasData(mine.state) ? partP(mine.state) : null;
     var curS = hS(loc), curP = hP(loc);
     var firstS = m.hid !== hid || m.sh == null, firstP = firstS || m.uid !== me || m.ph == null;
-    var takeS = null, takeP = null, aside = false, why = "";
+    var takeS = null, takeP = null, aside = false, why = "", mergedS = false;
     if (!rS) remoteAt = rat;
     else if (firstS) { if (H(rS) !== curS) aside = true; takeS = rS; why = "i dati che c'erano su questo dispositivo prima di collegarti allo spazio di casa" }
-    else if (rat !== remoteAt) { if (curS !== m.sh) { aside = true; why = "modifiche fatte mentre anche l'altra persona salvava" } takeS = rS }
+    else if (rat !== remoteAt) {
+      takeS = rS;
+      if (curS !== m.sh) {
+        var mg = api.mergeShared && api.mergeShared(rS, partS(loc));
+        if (mg) { takeS = mg; mergedS = true }
+        else { aside = true; why = "modifiche fatte mentre anche l'altra persona salvava" }
+      }
+    }
     if (!rP) {
       pRemoteAt = pat;
       if (firstP && m.uid && m.uid !== me && !emptyP(partP(loc))) { aside = true; why = "le ricette di chi usava prima questo dispositivo"; takeP = {} }
@@ -189,14 +196,15 @@
     if (aside && !firstS && !firstP) api.toast("Avete modificato insieme: tengo la versione più recente. La tua è messa da parte in Tu → Livello e ricordi → Backup.");
     api.adopt(nx, force, function () {
       var g = api.get(), q = meta();
-      if (takeS) { remoteAt = rat; q.at = rat; q.sh = hS(g) }
+      if (takeS) { remoteAt = rat; q.at = rat; q.sh = mergedS ? "unito" : hS(g) } // unito: le nostre spunte vanno ancora salvate
       if (takeP) { pRemoteAt = pat; q.pat = pat; q.ph = takeP === rP ? hP(g) : undefined; if (q.ph === undefined) delete q.ph }
       setMeta(q); push();
     });
   }
 
   /* ---------- scrittura ---------- */
-  function changed() { if (!hid) return; clearTimeout(timer); timer = setTimeout(function () { timer = null; push() }, 700) }
+  /* fast: per le spunte della spesa, che l'altra persona deve vedere subito. */
+  function changed(fast) { if (!hid) return; clearTimeout(timer); timer = setTimeout(function () { timer = null; push() }, fast ? 120 : 700) }
   function push() {
     if (!hid || !user) return;
     if (busy) { again = true; return }
