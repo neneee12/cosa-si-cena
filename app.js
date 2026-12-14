@@ -98,7 +98,7 @@ var lvl=function(r){return r.t<=15?"z":r.t<=25?"s":"n"};
 
 /* ---------- Stato e salvataggio ---------- */
 var LS="cosasicena.v1";
-var state,cm=null,ov=null,tab="oggi",sync="local",doc=null,writing=false,dirty=false,wtimer=null;
+var state,cm=null,ov=null,tab="oggi",sync="local";
 function bi(n,q,u,a,p){return{n:n,q:q,u:u,a:a,p:p,f:a==="V"||a==="C"}}
 var BF=[{id:"std",n:"Latte, caffè e biscotti",ings:[]},
  {id:"cap",n:"Cappuccino e brioche",ings:[bi("brioche",2,"pz","B",1.6)]},
@@ -171,20 +171,25 @@ function normalize(s){
 function loadLocal(){try{var r=localStorage.getItem(LS);if(r)return JSON.parse(r)}catch(e){}return null}
 function saveLocal(){try{localStorage.setItem(LS,JSON.stringify(state))}catch(e){}}
 function touch(){state.updatedAt=Date.now();saveLocal();scheduleWrite()}
-function scheduleWrite(){if(!doc)return;clearTimeout(wtimer);wtimer=setTimeout(flush,700)}
-function flush(){
-  if(!doc)return;if(writing){dirty=true;return}
-  writing=true;
-  doc.set(clone(state)).then(function(){setSync("cloud")}).catch(function(e){
-    if(e&&e.code==="invalid_argument"){setSync("ro");doc=null}else{setSync("err")}
-  }).then(function(){writing=false;if(dirty&&doc){dirty=false;scheduleWrite()}});
-}
+/* Fase 3: la sincronizzazione online sta in sync.js (Supabase). Qui si avvisa solo che lo stato è cambiato. */
+function scheduleWrite(){if(window.CSCSync&&CSCSync.active())CSCSync.changed()}
 function setSync(s){sync=s;var el=$("#sync");if(!el)return;
-  el.textContent={local:"Salvato solo su questo dispositivo",cloud:"Salvato e condiviso",ro:"Sola lettura: modifiche solo qui",err:"Salvataggio non riuscito, riprovo"}[s]||""}
+  el.textContent={local:"Salvato solo su questo dispositivo",cloud:"Salvato online e condiviso",offline:"Senza rete: salvo qui e sincronizzo appena torna",ro:"Sola lettura: modifiche solo qui",err:"Salvataggio non riuscito, riprovo"}[s]||""}
 function adopt(r){state=normalize(clone(r));saveLocal();renderAll()}
-/* Fase 1: nessun backend. I dati restano in localStorage su questo dispositivo.
-   doc resta null, quindi scheduleWrite/flush non fanno nulla finché la Fase 3 non collega la sincronizzazione. */
-function initDb(){setSync("local")}
+/* Senza config.js compilato l'app funziona come prima, solo su questo dispositivo. */
+function initDb(){if(!(window.CSCSync&&CSCSync.configured())){setSync("local");return}
+  CSCSync.start({get:function(){return state},
+    adopt:function(r,force){if(!force&&(isTyping()||ov||cm)){pending=r}else{pending=null;adopt(r)}},
+    status:setSync,toast:toast,render:function(){if(tab==="tu")renderMain()}})}
+function viewAccount(){
+  if(!(window.CSCSync&&CSCSync.configured()))return"";
+  var i=CSCSync.info(),h='<section class="card stack"><h2 style="margin:0">Account e condivisione</h2>';
+  if(i.linked)h+='<p class="small muted" style="margin:0">Sei dentro come <b>'+esc(i.email)+'</b>. I dati sono salvati online e condivisi con chi è nello stesso spazio di casa.</p>'+(i.code?'<div class="row"><span class="small muted">Codice da dare all\'altra persona:</span><span class="pill tk code">'+esc(i.code)+'</span></div>':"")+'<div class="row"><button class="btn sm g" data-act="acc-logout">Esci</button></div>';
+  else h+='<p class="small muted" style="margin:0">Ora i dati sono solo su questo dispositivo. Accedi per averli anche sugli altri e condividerli.</p><div class="row"><button class="btn sm p" data-act="acc-login">Accedi o crea account</button></div>';
+  return h+'</section>'}
+function viewAside(){
+  var a=window.CSCSync&&CSCSync.aside();if(!a||!a.state)return"";
+  return'<div class="aside stack"><p class="small" style="margin:0"><b>Copia messa da parte</b> il '+esc(new Date(a.at).toLocaleString("it-IT",{day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"}))+' ('+esc(a.why||"")+'). Se ti mancano delle modifiche, sono qui.</p><div class="row"><button class="btn sm" data-act="aside-restore">Usa questa copia</button><button class="btn sm g" data-act="aside-drop">Elimina la copia</button></div></div>'}
 var pending=null;
 function isTyping(){var a=document.activeElement;return a&&(a.tagName==="INPUT"||a.tagName==="SELECT"||a.tagName==="TEXTAREA")}
 
@@ -305,8 +310,9 @@ function viewLevel(){
   var mkeys=Object.keys(state.memories).sort().reverse().slice(0,30),pa=photoAll();
   h+='<section class="card stack"><h2 style="margin:0">Ricordi</h2>'+(mkeys.length?'<div class="stack">'+mkeys.map(function(k){var m=state.memories[k],rc=recipe(m.r),pp=k.split("|"),d=parseIso(pp[0]);
     return'<div class="mem">'+(pa[k]?'<img alt="Foto" src="'+pa[k]+'">':"")+'<div class="nm"><div class="small muted">'+(pp[1]==="l"?"Pranzo":"Cena")+' · '+dlabel(d)+'</div><div><b>'+esc(rc?rc.name:"Piatto")+'</b></div>'+(m.star?'<div style="color:var(--accent)">'+stars(m.star)+'</div>':"")+(m.note?'<div class="small">'+esc(m.note)+'</div>':"")+'<button class="btn sm g" data-act="memedit" data-key="'+esc(k)+'">Modifica</button></div></div>'}).join("")+'</div>':'<p class="small muted" style="margin:0">Quando finisci di cucinare puoi dare un voto e aggiungere una foto: li trovi qui.</p>')+'</section>';
-  h+='<section class="card stack"><h2 style="margin:0">Backup dei dati</h2><p class="small muted" style="margin:0">Ricette tue, settimane, voti, livello e spese. Le foto restano solo su questo dispositivo. Copialo in una nota per tenerne una copia, o per spostare tutto su un altro indirizzo.</p><div class="row"><button class="btn sm" data-act="bkcopy">Copia backup</button></div><label class="f">Ripristina: incolla qui il backup<textarea id="bk" rows="3" placeholder="{ ... }" style="width:100%"></textarea></label><div class="row"><button class="btn sm" data-act="bkrestore">Ripristina da testo</button><label class="btn sm" style="cursor:pointer">Scegli file<input type="file" id="bkfile" accept=".json,application/json" style="display:none"></label></div></section>';
-  h+='<section class="card stack"><h2 style="margin:0">Ricomincia da zero</h2><p class="small muted" style="margin:0">Cancella ricette tue, gusti, settimane, spese, voti, foto, livello e XP. Se vuoi tenerne una copia, usa prima "Copia backup".</p><button class="btn'+(wipeAsk?" p":"")+'" data-act="wipe">'+(wipeAsk?"Sì, azzera davvero tutto":"Azzera tutti i dati")+'</button></section>';
+  h+=viewAccount();
+  h+='<section class="card stack"><h2 style="margin:0">Backup dei dati</h2>'+viewAside()+'<p class="small muted" style="margin:0">Ricette tue, settimane, voti, livello e spese. Le foto restano solo su questo dispositivo. Copialo in una nota per tenerne una copia, o per spostare tutto su un altro indirizzo.</p><div class="row"><button class="btn sm" data-act="bkcopy">Copia backup</button></div><label class="f">Ripristina: incolla qui il backup<textarea id="bk" rows="3" placeholder="{ ... }" style="width:100%"></textarea></label><div class="row"><button class="btn sm" data-act="bkrestore">Ripristina da testo</button><label class="btn sm" style="cursor:pointer">Scegli file<input type="file" id="bkfile" accept=".json,application/json" style="display:none"></label></div></section>';
+  h+='<section class="card stack"><h2 style="margin:0">Ricomincia da zero</h2><p class="small muted" style="margin:0">Cancella ricette tue, gusti, settimane, spese, voti, foto, livello e XP. Se vuoi tenerne una copia, usa prima "Copia backup".'+(window.CSCSync&&CSCSync.active()?" Vale anche per lo spazio di casa: si azzera per tutte e due.":"")+'</p><button class="btn'+(wipeAsk?" p":"")+'" data-act="wipe">'+(wipeAsk?"Sì, azzera davvero tutto":"Azzera tutti i dati")+'</button></section>';
   return h}
 var wipeAsk=false;
 function wipeAll(){
@@ -754,6 +760,10 @@ document.addEventListener("click",function(e){
     case"undone":delete state.cooked[iso(new Date())];touch();renderMain();break;
     case"cmdone":var td2=todayD(),kd=cm.kind==="l"?"l":"d",rid0=cm.rid;if(kd==="d")markCooked(iso(new Date()),rid0,td2?td2.energy:"n");cm=null;unlock();renderMain();openRate(iso(new Date()),kd,rid0);break;
     case"bkcopy":var tx=bkJson(),bx=$("#bk");if(bx){bx.value=tx}var okc=function(){toast("Backup copiato: incollalo in una nota o in un messaggio a te stessa.")},nok=function(){if(bx){bx.focus();bx.select()}toast("Il testo è nella casella: selezionalo e copialo a mano.")};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(tx).then(okc).catch(nok)}else nok();break;
+    case"acc-login":CSCSync.showLogin();break;
+    case"acc-logout":CSCSync.logout();break;
+    case"aside-restore":var as=CSCSync.aside();if(as&&as.state){var cur=clone(state);state=normalize(clone(as.state));CSCSync.putAside(cur,"versione sostituita dalla copia messa da parte");touch();renderMain();toast("Ho rimesso la copia messa da parte. Quella di prima ora è la nuova copia messa da parte.")}break;
+    case"aside-drop":CSCSync.dropAside();renderMain();toast("Copia messa da parte eliminata.");break;
     case"wipe":if(!wipeAsk){wipeAsk=true;renderMain();toast("Premi di nuovo per cancellare tutto. Non si può annullare.");setTimeout(function(){if(wipeAsk){wipeAsk=false;if(tab==="tu")renderMain()}},7000)}else wipeAll();break;
     case"pricereset":state.prices={};touch();renderMain();toast("Prezzi riportati alle stime.");break;
     case"bkrestore":var bt=$("#bk");if(!bt||!bt.value.trim()){toast("Incolla prima il backup nella casella.");break}bkApply(bt.value);break;

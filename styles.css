@@ -81,7 +81,7 @@ main{display:flex;flex-direction:column;gap:14px;padding-bottom:12px}
 .big-time.sm{font-size:36px}
 .dish{font-family:var(--f-display);font-weight:600;font-size:28px;line-height:1.08;margin:0}
 
-input[type=text],input[type=time],input[type=search],select,textarea{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg);min-height:46px;caret-color:var(--accent);font-size:16px}
+input[type=text],input[type=email],input[type=password],input[type=time],input[type=search],select,textarea{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg);min-height:46px;caret-color:var(--accent);font-size:16px}
 input:focus,select:focus,textarea:focus{border-color:var(--accent);outline:none}
 input.n{width:92px}
 .search{background:var(--surface);border-radius:14px;padding-left:14px}
@@ -223,3 +223,18 @@ details summary{list-style-position:inside}
 #toast .t{background:var(--ink);color:var(--bg);border-radius:999px;padding:10px 16px;font-weight:800;font-size:14px;max-width:100%;box-shadow:0 6px 20px rgba(0,0,0,.3)}
 @media (min-width:520px){.dayrow{grid-template-columns:1fr auto;align-items:center}}
 @media (prefers-reduced-motion:reduce){.cm .tb.done{animation:none}}
+
+/* ---------- Accesso e condivisione (Fase 3) ---------- */
+.auth{position:fixed;inset:0;z-index:80;background:var(--bg);overflow-y:auto;display:flex;justify-content:center;
+  padding:max(28px,env(safe-area-inset-top)) 20px max(28px,env(safe-area-inset-bottom))}
+.auth .in{width:100%;max-width:400px;display:flex;flex-direction:column;gap:14px;margin:auto 0}
+.auth h1{font-size:32px}
+.auth p{margin:0}
+.auth form{display:flex;flex-direction:column;gap:12px;background:var(--surface);border:1.5px solid var(--line);border-radius:var(--r);padding:16px}
+.auth .logo{width:72px;height:72px;border-radius:24px;background:var(--soft);display:grid;place-items:center;color:var(--accent)}
+.auth .logo svg{width:44px;height:44px;fill:currentColor;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.auth .logo .st{fill:none}
+.auth #authmsg{min-height:1.4em;color:var(--ticket);font-weight:700}
+.auth input{background:var(--bg)}
+.pill.code{font-size:16px;letter-spacing:.14em;padding:5px 12px}
+.aside{background:var(--surface2);border-radius:var(--r-sm);padding:12px}
