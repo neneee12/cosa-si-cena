@@ -304,3 +304,7 @@ input[type=date]{width:100%;border:1.5px solid var(--line);border-radius:12px;pa
 .ytop li{display:flex;gap:12px;align-items:center}
 .ytop img{width:56px;height:56px;border-radius:12px;object-fit:cover;flex:none}
 .ytop .g{display:flex;flex-direction:column;gap:2px;min-width:0}
+/* iPhone: i campi ora/data di Safari hanno una larghezza minima propria e uscivano dal riquadro */
+input[type=time],input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;width:100%}
+input::-webkit-date-and-time-value{text-align:left;min-height:1.3em}
+label.f{min-width:0;max-width:100%}
