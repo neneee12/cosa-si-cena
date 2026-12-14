@@ -32,6 +32,8 @@ const srv = http.createServer((q, r) => { const p = path.join(root, decodeURICom
   await page.goto(base + APP + '#oggi');
   const after = JSON.parse(await page.evaluate(() => localStorage.getItem('cosasicena.v1')));
   delete before.updatedAt; delete after.updatedAt;
+  // campi nuovi aggiunti vuoti dalle versioni successive: non cambiano i dati
+  const fresh = o => { if (o.rmeta && !Object.keys(o.rmeta).length) delete o.rmeta; return o }; fresh(after);
   ok(JSON.stringify(before) === JSON.stringify(after), 'i dati salvati dalla versione vecchia si aprono identici');
 
   // 3) schede e indirizzi
@@ -100,7 +102,7 @@ const srv = http.createServer((q, r) => { const p = path.join(root, decodeURICom
   await p2.goto(base + APP + '#livello');
   await p2.fill('#bk', backup); await p2.click('[data-act="bkrestore"]');
   const s2 = JSON.parse(await p2.evaluate(() => localStorage.getItem('cosasicena.v1')));
-  delete s2.updatedAt;
+  delete s2.updatedAt; fresh(s2);
   ok(JSON.stringify(s2) === JSON.stringify(before), 'backup della versione su claude.ai ripristinato identico');
 
   // 10) Azzera con doppia conferma, sempre in Tu

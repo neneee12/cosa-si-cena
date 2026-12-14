@@ -1,7 +1,7 @@
 /* Service worker di Cosa si cena: tiene una copia dell'app sul dispositivo, così si apre anche senza rete.
    Strategia: risponde subito con la copia salvata e intanto scarica la versione nuova per la prossima apertura.
    Quando cambi i file dell'app, aumenta VERSION: le copie vecchie vengono cancellate. */
-var VERSION = "cosasicena-2026-12-14-sync-1";
+var VERSION = "cosasicena-2026-12-14-ricette-1";
 var FILES = [
   "./", "index.html", "styles.css", "fonts.css", "app.js", "sync.js", "config.js", "vendor/supabase-2.120.0.js", "manifest.webmanifest",
   "fonts/nunito-400.woff2", "fonts/fredoka-500.woff2",

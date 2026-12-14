@@ -159,7 +159,7 @@ function defaults(){return{v:1,updatedAt:0,prefs:{no:[],yes:[],meat:1},dinnerTim
 function normalize(s){
   var d=defaults();s=s||{};
   s.prefs=Object.assign(d.prefs,s.prefs||{});s.budget=Object.assign(d.budget,s.budget||{});
-  s.dinnerTime=s.dinnerTime||d.dinnerTime;s.log=s.log||[];s.cooked=s.cooked||{};s.custom=s.custom||[];syncCustom(s.custom);s.updatedAt=s.updatedAt||0;s.lunchTime=s.lunchTime||"13:00";s.memories=s.memories||{};s.prices=s.prices||{};
+  s.dinnerTime=s.dinnerTime||d.dinnerTime;s.log=s.log||[];s.cooked=s.cooked||{};s.custom=s.custom||[];syncCustom(s.custom);s.updatedAt=s.updatedAt||0;s.lunchTime=s.lunchTime||"13:00";s.memories=s.memories||{};s.rmeta=s.rmeta&&typeof s.rmeta==="object"?s.rmeta:{};s.prices=s.prices||{};
   var ws=weekStartFor(new Date());
   var prev=(s.week&&s.week.prefs)||s.prefs;
   if(!s.week||s.week.start!==ws){s.week=freshWeek(ws);s.week.prefs=clone(prev);state=s;gen();s.updatedAt=Date.now()}
@@ -194,6 +194,25 @@ var pending=null;
 function isTyping(){var a=document.activeElement;return a&&(a.tagName==="INPUT"||a.tagName==="SELECT"||a.tagName==="TEXTAREA")}
 
 /* ---------- Gusti e generatore di menù ---------- */
+/* ---------- Scheda ricetta: stato, etichette, caratteristiche, diario (dalla vecchia recipe app) ----------
+   Valgono per tutte le ricette, anche quelle di base: stanno in state.rmeta[id ricetta]. */
+var STATI=[["idea","Idea"],["prova","Da provare"],["pref","Preferita"],["arch","Archiviata"]],STL={};STATI.forEach(function(x){STL[x[0]]=x[1]});
+var ATTR=[["dolce","Dolce"],["salato","Salato"],["veg","Vegetariana"],["vegan","Vegana"],["nolat","Senza lattosio"],["noglu","Senza glutine"]],ATL={};ATTR.forEach(function(x){ATL[x[0]]=x[1]});
+function rmOf(rid){return state.rmeta[rid]||{}}
+function rmW(rid){return state.rmeta[rid]||(state.rmeta[rid]={})}
+function rmClean(rid){var m=state.rmeta[rid];if(m&&!Object.keys(m).some(function(k){var v=m[k];return Array.isArray(v)?true:v!==""&&v!=null}))delete state.rmeta[rid]}
+function rStat(r){return rmOf(r.id).st||""}
+function isArch(r){return rStat(r)==="arch"}
+function rAttrs(r){var m=rmOf(r.id);if(Array.isArray(m.at))return m.at;var a=["salato"];if(!isMP(r))a.push("veg");return a}
+function rTags(r){return rmOf(r.id).tg||[]}
+function allRTags(){var o={};Object.keys(state.rmeta).forEach(function(k){(state.rmeta[k].tg||[]).forEach(function(t){o[t]=1})});return Object.keys(o).sort()}
+function prettyDate(s){var d=parseIso(s);return d.getDate()+" "+MONTHS[d.getMonth()]+(d.getFullYear()!==new Date().getFullYear()?" "+d.getFullYear():"")}
+/* Diario: i voti e le note di "Com'è andata?" (chiave data|tipo) più le cene segnate come cucinate. */
+function diaryOf(rid){var o={};
+  Object.keys(state.cooked).forEach(function(d){var c=state.cooked[d];if(c&&c.r===rid)o[d+"|d"]={key:d+"|d",date:d}});
+  Object.keys(state.memories).forEach(function(k){var m=state.memories[k];if(m&&m.r===rid){var d=k.split("|")[0];o[k]={key:k,date:d,star:m.star||0,note:m.note||""}}});
+  return Object.keys(o).map(function(k){return o[k]}).sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:0})}
+function lastCook(rid){var d=diaryOf(rid);return d.length?d[0].date:null}
 function bad(r){return PR().no.some(function(t){return r.ings.some(function(i){return i.n.toLowerCase().indexOf(t)>-1})})}
 function likes(r){var c=0;PR().yes.forEach(function(t){if(r.ings.some(function(i){return i.n.toLowerCase().indexOf(t)>-1}))c++});return c}
 function PR(){return state.week.prefs}
@@ -207,11 +226,11 @@ function gen(){
     var picks={},used={},meat=0,cost=0,score=0,ok=true;
     for(var s=0;s<slots.length;s++){
       var i=slots[s],d=w.dinners[i];
-      var c=RECIPES.filter(function(r){return r.t<=LIM[d.energy]&&!bad(r)&&!used[r.id]});
+      var c=RECIPES.filter(function(r){return r.t<=LIM[d.energy]&&!bad(r)&&!isArch(r)&&!used[r.id]});
       if(meat>=P.meat)c=c.filter(function(r){return!isMP(r)});
       var pv=picks[i-1];if(pv)c=c.filter(function(r){return r.base==="altro"||r.base!==pv.base});
       if(!c.length){ok=false;break}
-      var wts=c.map(function(r){return 1+2*likes(r)+(r.s?.6:0)});
+      var wts=c.map(function(r){return 1+2*likes(r)+(r.s?.6:0)+(rStat(r)==="pref"?1.5:0)});
       var x=Math.random()*wts.reduce(function(a,b){return a+b},0),pick=c[0];
       for(var j=0;j<c.length;j++){x-=wts[j];if(x<=0){pick=c[j];break}}
       picks[i]=pick;used[pick.id]=1;if(isMP(pick))meat++;cost+=rcost(pick);score+=likes(pick)*2+(pick.s?1:0);
@@ -230,10 +249,10 @@ function swapOne(i,k){
   k=k||"d";var w=state.week,d=slotOf(k,i),used={},meat=0;
   w.dinners.forEach(function(x,j){if(k==="d"&&j===i)return;if(x.rid)used[x.rid]=1;var r=recipe(x.rid);if(x.mode==="cook"&&r&&isMP(r))meat++});
   w.lunchPlan.forEach(function(x,j){if(k==="l"&&j===i)return;if(x.mode==="cook"&&x.rid){used[x.rid]=1;var r=recipe(x.rid);if(r&&isMP(r))meat++}});
-  var c=RECIPES.filter(function(r){return r.t<=LIM[d.energy]&&!bad(r)&&!used[r.id]&&r.id!==d.rid});
+  var c=RECIPES.filter(function(r){return r.t<=LIM[d.energy]&&!bad(r)&&!isArch(r)&&!used[r.id]&&r.id!==d.rid});
   if(meat>=PR().meat){var c2=c.filter(function(r){return!isMP(r)});if(c2.length)c=c2}
   if(!c.length)return false;
-  var wts=c.map(function(r){var a=avgStar(r.id);return Math.max(.2,1+2*likes(r)+(r.s?.6:0)+(a?(a.avg-3)*.6:0))});
+  var wts=c.map(function(r){var a=avgStar(r.id);return Math.max(.2,1+2*likes(r)+(r.s?.6:0)+(rStat(r)==="pref"?1.5:0)+(a?(a.avg-3)*.6:0))});
   var x=Math.random()*wts.reduce(function(a,b){return a+b},0),pick=c[0];
   for(var j=0;j<c.length;j++){x-=wts[j];if(x<=0){pick=c[j];break}}
   d.rid=pick.id;return true;
@@ -309,7 +328,7 @@ function viewLevel(){
   h+='<section class="card"><h2>Come si guadagnano i punti</h2><ul class="list">'+[["Ogni cena cucinata","+100"],["Cena cucinata in una serata zero voglia","+30"],["Settimana con 5 cene su 5","+150"],["Settimana chiusa sotto il tetto (serve una spesa registrata)","+100"],["Obiettivo del mese","+200"]].map(function(x){return'<li><span class="g">'+x[0]+'</span><span class="pill tk">'+x[1]+'</span></li>'}).join("")+'</ul><p class="hint" style="margin:10px 0 0">Ogni 300 XP sale il livello. La serie conta solo le sere da domenica a giovedì; una cena fuori o in delivery la interrompe. L\'energia è quello che resta dei tuoi 100 € del mese.</p></section>';
   var mkeys=Object.keys(state.memories).sort().reverse().slice(0,30),pa=photoAll();
   h+='<section class="card stack"><h2 style="margin:0">Ricordi</h2>'+(mkeys.length?'<div class="stack">'+mkeys.map(function(k){var m=state.memories[k],rc=recipe(m.r),pp=k.split("|"),d=parseIso(pp[0]);
-    return'<div class="mem">'+(pa[k]?'<img alt="Foto" src="'+pa[k]+'">':"")+'<div class="nm"><div class="small muted">'+(pp[1]==="l"?"Pranzo":"Cena")+' · '+dlabel(d)+'</div><div><b>'+esc(rc?rc.name:"Piatto")+'</b></div>'+(m.star?'<div style="color:var(--accent)">'+stars(m.star)+'</div>':"")+(m.note?'<div class="small">'+esc(m.note)+'</div>':"")+'<button class="btn sm g" data-act="memedit" data-key="'+esc(k)+'">Modifica</button></div></div>'}).join("")+'</div>':'<p class="small muted" style="margin:0">Quando finisci di cucinare puoi dare un voto e aggiungere una foto: li trovi qui.</p>')+'</section>';
+    return'<div class="mem">'+(pa[k]?'<img alt="Foto" src="'+pa[k]+'">':"")+'<div class="nm"><div class="small muted">'+(pp[1]==="l"?"Pranzo":pp[1].charAt(0)==="x"?"Cucinata":"Cena")+' · '+dlabel(d)+'</div><div><b>'+esc(rc?rc.name:"Piatto")+'</b></div>'+(m.star?'<div style="color:var(--accent)">'+stars(m.star)+'</div>':"")+(m.note?'<div class="small">'+esc(m.note)+'</div>':"")+'<button class="btn sm g" data-act="memedit" data-key="'+esc(k)+'">Modifica</button></div></div>'}).join("")+'</div>':'<p class="small muted" style="margin:0">Quando finisci di cucinare puoi dare un voto e aggiungere una foto: li trovi qui.</p>')+'</section>';
   h+=viewAccount();
   h+='<section class="card stack"><h2 style="margin:0">Backup dei dati</h2>'+viewAside()+'<p class="small muted" style="margin:0">Ricette tue, settimane, voti, livello e spese. Le foto restano solo su questo dispositivo. Copialo in una nota per tenerne una copia, o per spostare tutto su un altro indirizzo.</p><div class="row"><button class="btn sm" data-act="bkcopy">Copia backup</button></div><label class="f">Ripristina: incolla qui il backup<textarea id="bk" rows="3" placeholder="{ ... }" style="width:100%"></textarea></label><div class="row"><button class="btn sm" data-act="bkrestore">Ripristina da testo</button><label class="btn sm" style="cursor:pointer">Scegli file<input type="file" id="bkfile" accept=".json,application/json" style="display:none"></label></div></section>';
   h+='<section class="card stack"><h2 style="margin:0">Ricomincia da zero</h2><p class="small muted" style="margin:0">Cancella ricette tue, gusti, settimane, spese, voti, foto, livello e XP. Se vuoi tenerne una copia, usa prima "Copia backup".'+(window.CSCSync&&CSCSync.active()?" Vale anche per lo spazio di casa: si azzera per tutte e due.":"")+'</p><button class="btn'+(wipeAsk?" p":"")+'" data-act="wipe">'+(wipeAsk?"Sì, azzera davvero tutto":"Azzera tutti i dati")+'</button></section>';
@@ -468,17 +487,21 @@ function viewShop(){
   h+='</section>';
   return h}
 
-var fil="tutte",rq="";
+var fil="tutte",rq="",rsf="",rtf="";
 function recipeCard(r){
   var b=bad(r),st=avgStar(r.id);
-  return'<button type="button" class="rc" data-act="recipe" data-rid="'+r.id+'"><span class="art t-'+(BASEART[r.base]||BASEART.altro)[0]+'">'+art(r.base)+'</span><span class="b"><b>'+esc(r.name)+'</b><span class="row" style="gap:5px">'+(r.custom?'<span class="pill tk">Tua</span>':"")+(b?'<span class="pill warn">Evitata</span>':"")+(st?'<span class="pill tk">★ '+st.avg.toFixed(1).replace(".",",")+'</span>':"")+'</span><span class="meta">'+r.t+' min · '+eur(rcost(r))+'</span></span></button>'}
+  return'<button type="button" class="rc'+(isArch(r)?" arch":"")+'" data-act="recipe" data-rid="'+r.id+'"><span class="art t-'+(BASEART[r.base]||BASEART.altro)[0]+'">'+art(r.base)+'</span><span class="b"><b>'+esc(r.name)+'</b><span class="row" style="gap:5px">'+(rStat(r)&&!isArch(r)?'<span class="pill st-'+rStat(r)+'">'+(rStat(r)==="pref"?"♥ ":"")+STL[rStat(r)]+'</span>':"")+(r.custom?'<span class="pill tk">Tua</span>':"")+(b?'<span class="pill warn">Evitata</span>':"")+(st?'<span class="pill tk">★ '+st.avg.toFixed(1).replace(".",",")+'</span>':"")+'</span><span class="meta">'+r.t+' min · '+eur(rcost(r))+'</span></span></button>'}
 function filtered(){
   return RECIPES.filter(function(r){
     if(rq&&r.name.toLowerCase().indexOf(rq.toLowerCase())<0&&!r.ings.some(function(i){return i.n.toLowerCase().indexOf(rq.toLowerCase())>-1}))return false;
+    if(rsf){if(rStat(r)!==rsf)return false}else if(isArch(r))return false;
+    if(rtf){if(rtf.indexOf("a:")===0){if(rAttrs(r).indexOf(rtf.slice(2))<0)return false}else if(rTags(r).indexOf(rtf.slice(2))<0)return false}
     if(fil==="veloci")return r.t<=25;if(fil==="veg")return!isMP(r);if(fil==="mp")return isMP(r);if(fil==="stagione")return r.s;return true})}
 function viewRecipes(){
   return'<section class="stack"><div class="row sb"><span class="muted small">'+BASE_N+' ricette di base e '+state.custom.length+' tue, tutte per 2 persone.</span><button class="btn p sm" data-act="newrecipe">+ Nuova ricetta</button></div><input type="search" id="rq" class="search" placeholder="Cerca un piatto o un ingrediente" value="'+esc(rq)+'" data-inp="rq">'+
     '<div class="chiprow">'+seg("fil",[["tutte","Tutte"],["veloci","Veloci"],["veg","Vegetariane"],["mp","Carne e pesce"],["stagione","Di stagione"]],fil).replace('class="seg"','class="seg chips-seg"')+'</div>'+
+    '<div class="chiprow">'+seg("rsf",[["","Tutti gli stati"],["pref","♥ Preferite"],["prova","Da provare"],["idea","Idee"],["arch","Archiviate"]],rsf).replace('class="seg"','class="seg chips-seg"')+'</div>'+
+    '<div class="chiprow">'+seg("rtf",[["","Tutte le etichette"]].concat(ATTR.filter(function(a){return a[0]!=="veg"&&a[0]!=="salato"}).map(function(a){return["a:"+a[0],a[1]]}),allRTags().map(function(t){return["t:"+t,"#"+t]})),rtf).replace('class="seg"','class="seg chips-seg"')+'</div>'+
     '<div class="rgrid" id="rl">'+recipeList()+'</div></section>'}
 function recipeList(){var f=filtered();return f.length?f.map(recipeCard).join(""):'<p class="empty">Nessuna ricetta trovata.</p>'}
 
@@ -652,21 +675,46 @@ function renderOv(){
     h='<div class="row sb"><h2 style="margin:0">Scegli '+(ov.k==="l"?"il pranzo di ":"la cena di ")+DAYS[dateOfDinner(ov.i+(ov.k==="l"?1:0)).getDay()]+'</h2><button class="btn sm" data-act="closeov">Chiudi</button></div><input type="text" id="pq" placeholder="Cerca" data-inp="pq" value="'+esc(ov.q||"")+'"><ul class="list" id="pl">'+pickList()+'</ul>'}
   else if(ov.type==="recipe"){
     var r=recipe(ov.rid);
-    h='<div class="row sb"><h2 style="margin:0">'+esc(r.name)+'</h2><button class="btn sm" data-act="closeov">Chiudi</button></div><div class="row">'+tagsHtml(r)+'<span class="pill">'+r.t+' min</span><span class="pill">≈ '+eur(rcost(r))+'</span></div><h3>Ingredienti per 2</h3>'+ingrHtml(r)+'<p class="hint" style="margin:0">Olio, sale, pepe, aglio e spezie base si danno per già in casa.</p><h3>Passi</h3><ol style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px">'+r.steps.map(function(s){return'<li>'+esc(s.x)+(s.m?' <span class="pill">'+s.m+' min</span>':"")+'</li>'}).join("")+'</ol><button class="btn p big" data-act="cook" data-rid="'+r.id+'">Cucina ora</button>'+(r.custom?'<div class="row"><button class="btn sm" data-act="editrecipe" data-rid="'+r.id+'">Modifica</button><button class="btn sm g" data-act="delrecipe" data-rid="'+r.id+'">'+(ov.confirmDel?"Conferma: elimina":"Elimina")+'</button></div>':"")}
+    h='<div class="row sb"><h2 style="margin:0">'+esc(r.name)+'</h2><button class="btn sm" data-act="closeov">Chiudi</button></div><div class="row">'+tagsHtml(r)+'<span class="pill">'+r.t+' min</span><span class="pill">≈ '+eur(rcost(r))+'</span></div>'+recipeMeta(r)+'<h3>Ingredienti per 2</h3>'+ingrHtml(r)+'<p class="hint" style="margin:0">Olio, sale, pepe, aglio e spezie base si danno per già in casa.</p><h3>Passi</h3><ol style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px">'+r.steps.map(function(s){return'<li>'+esc(s.x)+(s.m?' <span class="pill">'+s.m+' min</span>':"")+'</li>'}).join("")+'</ol><button class="btn p big" data-act="cook" data-rid="'+r.id+'">Cucina ora</button>'+diaryHtml(r)+(r.custom?'<div class="row"><button class="btn sm" data-act="editrecipe" data-rid="'+r.id+'">Modifica</button><button class="btn sm g" data-act="delrecipe" data-rid="'+r.id+'">'+(ov.confirmDel?"Conferma: elimina":"Elimina")+'</button></div>':"")}
   else if(ov.type==="edit"){h=editHtml()}
   else if(ov.type==="rate"){
     var rr=recipe(ov.rid);
-    h='<div class="row sb"><h2 style="margin:0">Com\'è andata?</h2><button class="btn sm" data-act="closeov">Salta</button></div><p class="muted" style="margin:0">'+(rr?esc(rr.name):"")+'</p>'+
+    h='<div class="row sb"><h2 style="margin:0">Com\'è andata?</h2><button class="btn sm" data-act="closeov">'+(ov.back?"Annulla":"Salta")+'</button></div><p class="muted" style="margin:0">'+(rr?esc(rr.name):"")+'</p>'+
       '<div class="stars" role="group" aria-label="Voto">'+[1,2,3,4,5].map(function(n){return'<button type="button" class="star'+(n<=ov.star?" on":"")+'" data-act="rstar" data-v="'+n+'" aria-label="'+n+' su 5" aria-pressed="'+(n===ov.star)+'">'+(n<=ov.star?"★":"☆")+'</button>'}).join("")+'</div>'+
       '<label class="f">Una nota (facoltativa)<input type="text" id="rnote" value="'+esc(ov.note)+'" placeholder="es. meno sale, bene con più limone"></label>'+
       (ov.photo?'<img class="ph" alt="Foto del piatto" src="'+ov.photo+'">':"")+
       '<div class="row"><label class="btn sm" style="cursor:pointer">'+(ov.photo?"Cambia foto":"Aggiungi foto")+'<input type="file" id="rphoto" accept="image/*" style="display:none"></label>'+(ov.photo?'<button class="btn sm g" data-act="rphotodel">Togli foto</button>':"")+'</div>'+
-      '<p class="hint" style="margin:0">Le foto restano su questo dispositivo: non finiscono nel backup.</p><button class="btn p big" data-act="rsave">Salva</button>'}
+      '<p class="hint" style="margin:0">Le foto restano su questo dispositivo: non finiscono nel backup.</p><button class="btn p big" data-act="rsave">Salva</button>'+(ov.key.split("|")[1].charAt(0)==="x"&&state.memories[ov.key]?'<button class="btn sm g" data-act="rdel">Togli dal diario</button>':"")}
   else if(ov.type==="ingr"){
     var r2=recipe(ov.rid);h='<div class="row sb"><h2 style="margin:0">Ingredienti</h2><button class="btn sm" data-act="closeov">Chiudi</button></div><p class="muted" style="margin:0">'+esc(r2.name)+', per 2</p>'+ingrHtml(r2)}
   else if(ov.type==="log"){
     h='<div class="row sb"><h2 style="margin:0">Registra una spesa</h2><button class="btn sm" data-act="closeov">Chiudi</button></div><form data-form="log" class="stack"><label class="f">Tipo<select name="k"><option value="spesa"'+(ov.kind==="spesa"?" selected":"")+'>Spesa al supermercato</option><option value="delivery"'+(ov.kind==="delivery"?" selected":"")+'>Delivery</option><option value="out"'+(ov.kind==="out"?" selected":"")+'>Cena fuori</option></select></label><label class="f">Nota (facoltativa)<input type="text" name="l" placeholder="es. Esselunga"></label><div class="row"><label class="f">Totale €<input type="text" class="n" name="t" inputmode="decimal" required></label><label class="f">Di cui buoni €<input type="text" class="n" name="b" inputmode="decimal" placeholder="0"></label></div><button class="btn p big" type="submit">Salva</button></form>'}
   el.innerHTML='<div class="ov"'+(ov.type==="edit"||ov.type==="rate"?"":' data-act="closeov" data-bd="1"')+'><div class="sheet" role="dialog" aria-modal="true">'+h+'</div></div>'}
+function recipeMeta(r){
+  var m=rmOf(r.id),st=rStat(r),h='<div class="stack rmeta">';
+  h+='<div class="lab">Stato</div>'+seg("rst",[["","Nessuno"]].concat(STATI.map(function(x){return[x[0],(x[0]==="pref"?"♥ ":"")+x[1]]})),st,'data-rid="'+esc(r.id)+'"').replace('class="seg"','class="seg chips-seg"');
+  if(ov.det){
+    h+='<form data-form="rmeta" class="stack card in" data-rid="'+esc(r.id)+'">'+
+      '<div class="row"><label class="f" style="width:110px">Porzioni<input type="text" class="n" name="pz" inputmode="numeric" value="'+esc(m.pz||"")+'" placeholder="2"></label><label class="f" style="flex:1;min-width:150px">Cucina o paese<input type="text" name="cu" value="'+esc(m.cu||"")+'" placeholder="es. Italia, Giappone"></label></div>'+
+      '<label class="f">Fonte (link o libro)<input type="text" name="fo" value="'+esc(m.fo||"")+'" placeholder="https://... oppure Il cucchiaio d\'argento, p. 120" autocapitalize="off"></label>'+
+      '<label class="f">Etichette, separate da virgole<input type="text" name="tg" value="'+esc(rTags(r).join(", "))+'" placeholder="es. per ospiti, inverno, veloce"></label>'+
+      '<div class="lab">Caratteristiche</div><div class="chips">'+ATTR.map(function(a){var on=rAttrs(r).indexOf(a[0])>-1;return'<label class="chip ck"><input type="checkbox" name="at" value="'+a[0]+'"'+(on?" checked":"")+'>'+a[1]+'</label>'}).join("")+'</div>'+
+      '<div class="row"><button class="btn p sm" type="submit">Salva dettagli</button><button class="btn sm g" type="button" data-act="rdet">Annulla</button></div></form>';
+  }else{
+    var pills=(Array.isArray(m.at)?m.at:[]).filter(function(a){return!(a==="veg"&&r.tags.indexOf("veg")>-1)}).map(function(a){return'<span class="pill">'+ATL[a]+'</span>'}).concat(rTags(r).map(function(t){return'<span class="pill own">#'+esc(t)+'</span>'}));
+    if(m.cu)pills.push('<span class="pill">'+esc(m.cu)+'</span>');
+    if(m.pz)pills.push('<span class="pill">'+esc(m.pz)+' porzioni</span>');
+    h+='<div class="row" style="gap:6px">'+pills.join("")+'</div>';
+    if(m.fo)h+='<p class="small" style="margin:0">Fonte: '+(/^https?:\/\//i.test(m.fo)?'<a href="'+esc(m.fo)+'" target="_blank" rel="noopener">'+esc(m.fo.replace(/^https?:\/\/(www\.)?/i,"").slice(0,48))+'</a>':esc(m.fo))+'</p>';
+    h+='<div class="row"><button class="btn sm" data-act="rdet">Modifica dettagli</button></div>';
+  }
+  return h+'</div>'}
+function diaryHtml(r){
+  var d=diaryOf(r.id),av=avgStar(r.id),h='<section class="stack diary"><div class="row sb"><h3 style="margin:0">Diario</h3><button class="btn sm p" data-act="cooked" data-rid="'+esc(r.id)+'">L\'ho cucinata</button></div>';
+  if(!d.length)return h+'<p class="small muted" style="margin:0">Quando la cucinate, segnatela qui con un voto e una nota: così vi ricordate com\'è venuta.</p></section>';
+  h+='<p class="small muted" style="margin:0">Fatta '+(d.length===1?"una volta":d.length+" volte")+', l\'ultima il '+prettyDate(d[0].date)+(av?' · media ★ '+av.avg.toFixed(1).replace(".",","):"")+'</p><ul class="list">';
+  h+=d.slice(0,12).map(function(e){return'<li><div class="g"><div><b>'+prettyDate(e.date)+'</b>'+(e.star?' <span style="color:var(--ticket)">'+stars(e.star)+'</span>':"")+'</div>'+(e.note?'<div class="small">'+esc(e.note)+'</div>':"")+'</div><button class="btn sm g" data-act="memedit" data-key="'+esc(e.key)+'" data-rid="'+esc(r.id)+'">'+(e.star||e.note?"Modifica":"Vota")+'</button></li>'}).join("");
+  return h+'</ul></section>'}
 function pickList(){
   var q=(ov.q||"").toLowerCase(),i=ov.i,kk=ov.k||"d",d=slotOf(kk,i),used={};
   state.week.dinners.forEach(function(x,j){if(!(kk==="d"&&j===i)&&x.rid)used[x.rid]=1});
@@ -737,7 +785,7 @@ document.addEventListener("click",function(e){
     case"clear":w.dinners.forEach(function(d){d.rid=null});w.checked={};touch();renderMain();break;
     case"pick":ov={type:"pick",i:i,k:el.dataset.k||"d",q:""};renderOv();break;
     case"pickset":var ps=slotOf(ov.k||"d",ov.i);ps.rid=el.dataset.rid;ps.mode="cook";ov=null;touch();renderOv();renderMain();break;
-    case"closeov":ov=null;renderOv();if(pending){var p=pending;pending=null;adopt(p)}break;
+    case"closeov":if(ov&&ov.back&&ov.type==="rate"){ov={type:"recipe",rid:ov.back};renderOv();break}ov=null;renderOv();if(pending){var p=pending;pending=null;adopt(p)}break;
     case"recipe":ov={type:"recipe",rid:el.dataset.rid};renderOv();break;
     case"ingr":ov={type:"ingr",rid:el.dataset.rid};renderOv();break;
     case"cook":startCook(el.dataset.rid,el.dataset.k);break;
@@ -752,11 +800,17 @@ document.addEventListener("click",function(e){
     case"lmark":var lw=new Date().getDay();if(lw>=1&&lw<=5)openRate(iso(new Date()),"l",state.week.lunchPlan[lw-1].rid);break;
     case"lgen":var nl=0;state.week.lunchPlan.forEach(function(x,j){if(x.mode==="cook"){swapOne(j,"l");nl++}});if(!nl)alert_("Imposta almeno un pranzo su Cucino, poi riprova.");else{touch();renderMain()}break;
     case"bfroll":var nB=bfRoll();touch();renderMain();if(nB===0)alert_("Hai già scelto tu tutte le colazioni.");break;
+    case"rsf":rsf=v;renderMain();break;
+    case"rtf":rtf=v;renderMain();break;
+    case"rst":var rmx=rmW(el.dataset.rid);if(v)rmx.st=v;else delete rmx.st;rmClean(el.dataset.rid);touch();renderOv();renderMain();break;
+    case"rdet":ov.det=!ov.det;renderOv();break;
+    case"cooked":openRate(iso(new Date()),"x:"+el.dataset.rid,el.dataset.rid);ov.back=el.dataset.rid;break;
+    case"rdel":delete state.memories[ov.key];photoSet(ov.key,null);var bk2=ov.back;touch();ov=bk2?{type:"recipe",rid:bk2}:null;renderOv();renderMain();toast("Tolta dal diario.");break;
     case"rstar":ov.note=($("#rnote")||{}).value||"";ov.star=Number(v);renderOv();break;
     case"rphotodel":ov.note=($("#rnote")||{}).value||"";ov.photo="";renderOv();break;
-    case"rsave":var rn=(($("#rnote")||{}).value||"").trim();if(ov.star||rn||ov.photo){state.memories[ov.key]={r:ov.rid,star:ov.star,note:rn,at:Date.now()}}else delete state.memories[ov.key];
-      var phok=photoSet(ov.key,ov.photo);touch();ov=null;renderOv();renderMain();toast(phok?"Salvato.":"Voto salvato, ma la foto non entra: spazio finito su questo dispositivo.");break;
-    case"memedit":var mk=el.dataset.key,mp=mk.split("|");openRate(mp[0],mp[1],(state.memories[mk]||{}).r);break;
+    case"rsave":var rn=(($("#rnote")||{}).value||"").trim();if(ov.star||rn||ov.photo||ov.key.split("|")[1].charAt(0)==="x"){state.memories[ov.key]={r:ov.rid,star:ov.star,note:rn,at:Date.now()}}else delete state.memories[ov.key];
+      var phok=photoSet(ov.key,ov.photo),bk=ov.back;touch();ov=bk?{type:"recipe",rid:bk}:null;renderOv();renderMain();toast(phok?"Salvato.":"Voto salvato, ma la foto non entra: spazio finito su questo dispositivo.");break;
+    case"memedit":var mk=el.dataset.key,mp=mk.split("|"),cd=state.cooked[mp[0]];openRate(mp[0],mp[1],(state.memories[mk]||{}).r||el.dataset.rid||(cd&&cd.r));if(el.dataset.rid)ov.back=el.dataset.rid;break;
     case"undone":delete state.cooked[iso(new Date())];touch();renderMain();break;
     case"cmdone":var td2=todayD(),kd=cm.kind==="l"?"l":"d",rid0=cm.rid;if(kd==="d")markCooked(iso(new Date()),rid0,td2?td2.energy:"n");cm=null;unlock();renderMain();openRate(iso(new Date()),kd,rid0);break;
     case"bkcopy":var tx=bkJson(),bx=$("#bk");if(bx){bx.value=tx}var okc=function(){toast("Backup copiato: incollalo in una nota o in un messaggio a te stessa.")},nok=function(){if(bx){bx.focus();bx.select()}toast("Il testo è nella casella: selezionalo e copialo a mano.")};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(tx).then(okc).catch(nok)}else nok();break;
@@ -770,7 +824,7 @@ document.addEventListener("click",function(e){
     case"importfree":runFree();break;
     case"newrecipe":ov={type:"edit",id:null,err:""};renderOv();break;
     case"editrecipe":ov={type:"edit",id:el.dataset.rid,err:""};renderOv();break;
-    case"delrecipe":if(!ov.confirmDel){ov.confirmDel=true;renderOv()}else{var did=el.dataset.rid;state.custom=state.custom.filter(function(x){return x.id!==did});w.dinners.forEach(function(d){if(d.rid===did)d.rid=null});syncCustom(state.custom);ov=null;touch();renderOv();renderMain()}break;
+    case"delrecipe":if(!ov.confirmDel){ov.confirmDel=true;renderOv()}else{var did=el.dataset.rid;state.custom=state.custom.filter(function(x){return x.id!==did});delete state.rmeta[did];w.dinners.forEach(function(d){if(d.rid===did)d.rid=null});syncCustom(state.custom);ov=null;touch();renderOv();renderMain()}break;
     case"fil":fil=v;renderMain();break;
     case"chip":var n=el.dataset.n,P=PR(),s=chipState(n);
       P.yes=P.yes.filter(function(x){return x!==n});P.no=P.no.filter(function(x){return x!==n});
@@ -807,6 +861,13 @@ document.addEventListener("submit",function(e){
   else if(k==="recipe"){var res=buildCustom(fd);if(res.err){ov.err=res.err;var ee=$("#rerr");if(ee)ee.textContent=res.err;return}
     var idx=state.custom.findIndex(function(x){return x.id===res.r.id});if(idx>-1)state.custom[idx]=res.r;else state.custom.push(res.r);
     syncCustom(state.custom);ov=null;touch();renderOv();renderMain();toast("Ricetta salvata: "+res.r.name)}
+  else if(k==="rmeta"){var rid=f.dataset.rid,mm=rmW(rid),pz=Math.round(num(fd.get("pz")));
+    if(pz>0)mm.pz=pz;else delete mm.pz;
+    ["cu","fo"].forEach(function(x){var v2=String(fd.get(x)||"").trim();if(v2)mm[x]=v2;else delete mm[x]});
+    var tg=String(fd.get("tg")||"").split(",").map(function(t){return t.trim().toLowerCase().replace(/^#/,"")}).filter(function(t,i,a){return t&&a.indexOf(t)===i});
+    if(tg.length)mm.tg=tg;else delete mm.tg;
+    mm.at=fd.getAll("at").map(String);
+    rmClean(rid);ov.det=false;touch();renderOv();renderMain();toast("Dettagli salvati.")}
   else if(k==="log"){var kind=fd.get("k"),total=num(fd.get("t")),b=kind==="spesa"?Math.min(num(fd.get("b")),total):0;
     state.log.push({id:uid(),date:iso(new Date()),kind:kind,label:String(fd.get("l")||"").trim(),total:total,buoni:b,own:Math.max(0,total-b)});touch();ov=null;renderOv();renderMain()}
 });
