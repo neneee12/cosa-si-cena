@@ -272,3 +272,5 @@ label.chip.ck:has(input:focus-visible){outline:2px solid var(--accent);outline-o
 .colc.add .cv{background:var(--surface2);color:var(--accent);font-size:30px;font-weight:700}
 .soon{background:linear-gradient(160deg,var(--ticket-soft),var(--surface) 70%)}
 input[type=date]{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg);min-height:46px;font-size:16px;color:var(--ink);color-scheme:dark}
+.pill.of{background:rgba(179,168,242,.16);color:var(--lilac,#b3a8f2)}
+.hint.ro{border-left:3px solid rgba(179,168,242,.5);padding-left:10px}

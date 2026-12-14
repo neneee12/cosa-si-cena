@@ -1,16 +1,17 @@
 /* Cosa si cena: accesso e sincronizzazione con Supabase.
    - Pagina di accesso con email e password, poi "spazio di casa" condiviso con un codice di 6 caratteri.
-   - Tutto lo stato dell'app è un solo record JSON (tabella households). Il telefono resta la copia di lavoro:
-     l'app parte e si usa senza rete, e sincronizza quando torna.
+   - Lo stato dell'app è diviso in due: la parte di casa (tabella households: menù, spesa, frigo, gusti...)
+     e la parte personale di ognuna (tabella personal: ricette, stati, raccolte, voti, foto).
+     Il telefono resta la copia di lavoro: l'app parte e si usa senza rete, e sincronizza quando torna.
    - Scrittura ritardata di 700 ms e condizionata: si salva solo se il record online è ancora quello che conosciamo.
-     Se nel frattempo l'altra persona ha salvato, si tiene la sua versione e la nostra viene messa da parte
+     Se nel frattempo qualcuno ha salvato, si tiene la sua versione e la nostra viene messa da parte
      (Tu → Livello e ricordi → Backup), così nessuna modifica sparisce in silenzio. */
 (function () {
   "use strict";
   var C = window.CSC_CONFIG || {};
   var META = "cosasicena.sync", SAFE = "cosasicena.messa-da-parte", BUCKET = "foto";
-  function phPath(key) { return hid + "/" + String(key).replace(/[^A-Za-z0-9_-]/g, "_") + ".jpg" }
-  var sb = null, api = null, user = null, hid = null, code = "", remoteAt = 0;
+  function phPath(key, owner) { return hid + "/" + (owner || user.id) + "/" + String(key).replace(/[^A-Za-z0-9_-]/g, "_") + ".jpg" }
+  var sb = null, api = null, user = null, hid = null, code = "", remoteAt = 0, pRemoteAt = 0, pHave = false, myName = "";
   var timer = null, busy = false, again = false, chan = null, mode = "login", msg = "";
 
   function $(s) { return document.querySelector(s) }
@@ -18,8 +19,6 @@
   function meta() { try { return JSON.parse(localStorage.getItem(META) || "{}") || {} } catch (e) { return {} } }
   function setMeta(m) { try { localStorage.setItem(META, JSON.stringify(m)) } catch (e) {} }
   function clone(o) { return JSON.parse(JSON.stringify(o)) }
-  /* Prima di sostituire i dati di questo dispositivo con quelli dello spazio di casa, li mettiamo da parte se sono diversi. */
-  function differs(a, b) { if (!a) return false; var x = clone(a), y = clone(b || {}); delete x.updatedAt; delete y.updatedAt; return JSON.stringify(x) !== JSON.stringify(y) }
   function putAside(st, why) { try { localStorage.setItem(SAFE, JSON.stringify({ at: Date.now(), why: why, state: st })) } catch (e) {} }
   function aside() { try { return JSON.parse(localStorage.getItem(SAFE) || "null") } catch (e) { return null } }
   function online() { return navigator.onLine !== false }
@@ -104,6 +103,31 @@
     }
   }
 
+  /* ---------- due parti: quella di casa e quella personale ----------
+     Di casa (tabella households): settimana, menù, spesa, frigo, gusti, budget, prezzi, cotture.
+     Personale (tabella personal, una riga per persona): ricette sue, stati, etichette, raccolte, voti e ricordi, foto.
+     Le persone di casa vedono le righe personali delle altre (e usano le loro ricette nel menù),
+     ma il database lascia modificare a ognuna solo la propria. */
+  var MINE = ["custom", "rmeta", "cols", "memories", "photos"];
+  function partS(st) { var o = {}; Object.keys(st || {}).forEach(function (k) { if (MINE.indexOf(k) < 0) o[k] = st[k] }); return o }
+  function partP(st) { var o = {}; MINE.forEach(function (k) { if (st && st[k] != null) o[k] = st[k] }); return o }
+  function merge(s, p) { var o = clone(s || {}); MINE.forEach(function (k) { delete o[k]; if (p && p[k] != null) o[k] = clone(p[k]) }); return o }
+  function stable(v) {
+    if (Array.isArray(v)) return "[" + v.map(stable).join(",") + "]";
+    if (v && typeof v === "object") return "{" + Object.keys(v).sort().filter(function (k) { return v[k] !== undefined }).map(function (k) { return JSON.stringify(k) + ":" + stable(v[k]) }).join(",") + "}";
+    return JSON.stringify(v);
+  }
+  function H(o, extra) { var x = clone(o || {}); delete x.updatedAt; var s = stable(x) + "|" + (extra || ""), h = 5381; for (var i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36) + "." + s.length }
+  function hS(st) { return H(partS(st)) }
+  function hP(st) { return H(partP(st), myName) }
+  function emptyP(p) { return MINE.every(function (k) { var v = p[k]; return v == null || (Array.isArray(v) ? !v.length : typeof v === "object" ? !Object.keys(v).length : !v) }) }
+  function hasData(o) { return o && typeof o === "object" && Object.keys(o).length > 0 }
+  function othersOf(rows) {
+    return (rows || []).filter(function (r) { return !user || r.user_id !== user.id }).map(function (r) {
+      var s = r.state || {}; return { uid: r.user_id, name: r.name || "", custom: Array.isArray(s.custom) ? s.custom : [], photos: s.photos && typeof s.photos === "object" ? s.photos : {} };
+    });
+  }
+
   /* ---------- dopo l'accesso ---------- */
   function afterLogin() {
     var m = meta(); delete m.local; setMeta(m);
@@ -116,38 +140,73 @@
     });
   }
   function first(x) { return Array.isArray(x) ? x[0] : x }
+  function fetchPersonal() {
+    return sb.from("personal").select("user_id,name,state,updated_at").eq("household_id", hid).then(function (r) { if (r.error) throw r.error; return r.data || [] });
+  }
   function useHome(row, joined) {
     row = first(row); hid = row.id; code = row.invite_code || "";
-    var m = meta(), isNew = m.hid !== hid, local = api.get();
-    var rat = Number(row.updated_at) || 0, remote = row.state && Object.keys(row.state).length ? row.state : null;
-    hideAuth();
-    if (!remote || rat === 0) {
-      remoteAt = 0; save(m, isNew); push();
-      api.toast("Spazio di casa pronto: i dati di questo dispositivo ora sono salvati online.");
-    } else if (isNew) {
-      if (differs(local, remote)) putAside(clone(local), "i dati che c'erano su questo dispositivo prima di collegarti allo spazio di casa");
-      remoteAt = rat; save(m, isNew); api.adopt(remote, true);
-      api.toast(joined ? "Sei entrata nello spazio di casa: vedi gli stessi dati." : "Ho caricato i dati dello spazio di casa.");
-    } else {
-      remoteAt = rat; save(m, isNew);
-      if (rat > (local.updatedAt || 0)) api.adopt(remote, true); else if ((local.updatedAt || 0) > rat) push();
-    }
-    listen(); api.status(online() ? "cloud" : "offline"); api.render();
+    var m = meta(), isNew = m.hid !== hid;
+    myName = (m.uid === user.id && m.name) || "";
+    return fetchPersonal().then(function (rows) {
+      hideAuth();
+      reconcile(row, rows, true);
+      if (isNew) api.toast(hasData(row.state) && Number(row.updated_at) ? (joined ? "Sei entrata nello spazio di casa: vedi lo stesso menù e la stessa spesa. Le tue ricette restano tue." : "Ho caricato i dati dello spazio di casa.") : "Spazio di casa pronto: i dati di questo dispositivo ora sono salvati online.");
+      listen(); api.status(online() ? "cloud" : "offline"); api.render();
+    });
   }
-  function save(m) { m.hid = hid; m.at = remoteAt; m.code = code; m.email = user && user.email; setMeta(m) }
+  /* Mette insieme quello che c'è online e quello che c'è sul dispositivo, parte per parte.
+     Online più recente e qui nessuna modifica non salvata: si prende quello online.
+     Online più recente e qui modifiche non salvate: si prende quello online e il nostro va messo da parte.
+     Qui modifiche non salvate e online niente di nuovo: si salva online. */
+  function reconcile(hrow, prows, force) {
+    var m = meta(), loc = clone(api.get()), me = user.id;
+    var mine = null; (prows || []).forEach(function (r) { if (r.user_id === me) mine = r });
+    api.others(othersOf(prows));
+    pHave = !!mine;
+    if (!myName) myName = (mine && mine.name) || String(user.email || "").split("@")[0];
+    var rat = Number(hrow.updated_at) || 0, rS = rat && hasData(hrow.state) ? partS(hrow.state) : null;
+    var pat = mine ? Number(mine.updated_at) || 0 : 0, rP = mine && pat && hasData(mine.state) ? partP(mine.state) : null;
+    var curS = hS(loc), curP = hP(loc);
+    var firstS = m.hid !== hid || m.sh == null, firstP = firstS || m.uid !== me || m.ph == null;
+    var takeS = null, takeP = null, aside = false, why = "";
+    if (!rS) remoteAt = rat;
+    else if (firstS) { if (H(rS) !== curS) aside = true; takeS = rS; why = "i dati che c'erano su questo dispositivo prima di collegarti allo spazio di casa" }
+    else if (rat !== remoteAt) { if (curS !== m.sh) { aside = true; why = "modifiche fatte mentre anche l'altra persona salvava" } takeS = rS }
+    if (!rP) {
+      pRemoteAt = pat;
+      if (firstP && m.uid && m.uid !== me && !emptyP(partP(loc))) { aside = true; why = "le ricette di chi usava prima questo dispositivo"; takeP = {} }
+    }
+    else if (firstP) { if (H(rP, myName) !== curP && !emptyP(partP(loc))) { aside = true; why = why || "le ricette che c'erano su questo dispositivo prima di entrare" } takeP = rP }
+    else if (pat !== pRemoteAt) { if (curP !== m.ph) { aside = true; why = why || "modifiche alle tue ricette fatte da un altro tuo dispositivo nello stesso momento" } takeP = rP }
+    m.hid = hid; m.code = code; m.email = user.email; m.uid = me; m.name = myName;
+    if (firstS && !takeS) delete m.sh;
+    if (firstP && !takeP) delete m.ph;
+    setMeta(m);
+    if (!takeS && !takeP) { push(); return }
+    if (aside) putAside(loc, why);
+    var nx = merge(takeS || partS(loc), takeP || partP(loc));
+    nx.updatedAt = Math.max(Number(loc.updatedAt) || 0, rat, pat);
+    if (aside && !firstS && !firstP) api.toast("Avete modificato insieme: tengo la versione più recente. La tua è messa da parte in Tu → Livello e ricordi → Backup.");
+    api.adopt(nx, force, function () {
+      var g = api.get(), q = meta();
+      if (takeS) { remoteAt = rat; q.at = rat; q.sh = hS(g) }
+      if (takeP) { pRemoteAt = pat; q.pat = pat; q.ph = takeP === rP ? hP(g) : undefined; if (q.ph === undefined) delete q.ph }
+      setMeta(q); push();
+    });
+  }
 
   /* ---------- scrittura ---------- */
   function changed() { if (!hid) return; clearTimeout(timer); timer = setTimeout(function () { timer = null; push() }, 700) }
   function push() {
-    if (!hid) return;
+    if (!hid || !user) return;
     if (busy) { again = true; return }
     if (!online()) { api.status("offline"); return }
-    var st = clone(api.get()), nu = Math.max(Number(st.updatedAt) || 0, remoteAt + 1);
-    st.updatedAt = nu; busy = true;
-    sb.from("households").update({ state: st, updated_at: nu }).eq("id", hid).eq("updated_at", remoteAt).select("updated_at").then(function (r) {
-      if (r.error) throw r.error;
-      if (r.data && r.data.length) { remoteAt = nu; var m = meta(); m.at = remoteAt; setMeta(m); api.status("cloud"); return }
-      return conflict(st);
+    var st = clone(api.get()), m = meta(), s = partS(st), p = partP(st), hs = H(s), hp = H(p, myName);
+    if (hs === m.sh && hp === m.ph) { api.status("cloud"); return }
+    busy = true;
+    var job = hs !== m.sh ? pushS(s, hs, st) : Promise.resolve(true);
+    job.then(function (go) { return go && hp !== meta().ph ? pushP(p, hp, st) : null }).then(function () {
+      api.status("cloud");
     }).catch(function (x) {
       api.status(online() ? "err" : "offline");
       if (online()) setTimeout(function () { if (!timer) push() }, 15000);
@@ -156,28 +215,39 @@
       if (again) { again = false; push() }
     });
   }
-  /* L'altra persona ha salvato mentre noi modificavamo: teniamo la sua versione e mettiamo da parte la nostra. */
-  function conflict(mine) {
-    return fetchRemote().then(function (row) {
-      if (!row) return;
-      putAside(mine, "modifiche fatte mentre anche l'altra persona salvava");
-      remoteAt = Number(row.updated_at) || 0; var m = meta(); m.at = remoteAt; setMeta(m);
-      api.adopt(row.state, true); api.status("cloud");
-      api.toast("Avete modificato insieme: tengo la versione più recente. La tua è messa da parte in Tu → Livello e ricordi → Backup.");
+  function pushS(s, hs, st) {
+    var nu = Math.max(Date.now(), remoteAt + 1); s.updatedAt = nu;
+    return sb.from("households").update({ state: s, updated_at: nu }).eq("id", hid).eq("updated_at", remoteAt).select("updated_at").then(function (r) {
+      if (r.error) throw r.error;
+      if (r.data && r.data.length) { remoteAt = nu; var m = meta(); m.at = nu; m.sh = hs; setMeta(m); return true }
+      return conflict(st).then(function () { return false });
     });
+  }
+  function pushP(p, hp, st) {
+    var nu = Math.max(Date.now(), pRemoteAt + 1), q;
+    var done = function (r) {
+      if (r.error && !/duplicate|unique|already exists/i.test(r.error.message || "")) throw r.error;
+      if (!r.error && r.data && r.data.length) { pRemoteAt = nu; pHave = true; var m = meta(); m.pat = nu; m.ph = hp; setMeta(m); return true }
+      return conflict(st).then(function () { return false });
+    };
+    if (!pHave) q = sb.from("personal").insert({ user_id: user.id, household_id: hid, name: myName, state: p, updated_at: nu }).select("updated_at");
+    else q = sb.from("personal").update({ state: p, name: myName, updated_at: nu }).eq("user_id", user.id).eq("updated_at", pRemoteAt).select("updated_at");
+    return q.then(done);
+  }
+  /* Qualcun altro ha salvato mentre noi modificavamo: si rilegge tutto e si decide parte per parte. */
+  function conflict() {
+    return Promise.all([fetchRemote(), fetchPersonal()]).then(function (x) { reconcile(x[0], x[1], true); api.status("cloud") });
   }
   function fetchRemote() {
     return sb.from("households").select("state,updated_at").eq("id", hid).single().then(function (r) { if (r.error) throw r.error; return r.data });
   }
-  /* Rilegge il record online: dopo un avviso in tempo reale, quando l'app torna in primo piano o torna la rete. */
+  /* Rilegge i dati online: dopo un avviso in tempo reale, quando l'app torna in primo piano o torna la rete. */
   function refresh() {
-    if (!hid || !online()) return;
-    if (timer || busy) return; // c'è una nostra modifica in partenza: se l'altra persona ha salvato, la scrittura lo scopre
-    fetchRemote().then(function (row) {
-      var rat = Number(row.updated_at) || 0;
-      if (rat > remoteAt) { remoteAt = rat; var m = meta(); m.at = rat; setMeta(m); api.adopt(row.state, false) }
-      else if ((api.get().updatedAt || 0) > remoteAt) push();
-      api.status("cloud");
+    if (!hid || !user || !online()) return;
+    if (timer || busy) return; // c'è una nostra modifica in partenza: se qualcuno ha salvato, la scrittura lo scopre
+    Promise.all([fetchRemote(), fetchPersonal()]).then(function (x) {
+      if (timer || busy) return;
+      reconcile(x[0], x[1], false); api.status("cloud");
     }).catch(function () { api.status(online() ? "err" : "offline") });
   }
   function listen() {
@@ -186,13 +256,18 @@
       var rat = p && p.new && Number(p.new.updated_at);
       if (rat && rat === remoteAt) return; // è la nostra scrittura
       refresh();
+    }).on("postgres_changes", { event: "*", schema: "public", table: "personal", filter: "household_id=eq." + hid }, function (p) {
+      var n = p && p.new;
+      if (n && user && n.user_id === user.id && Number(n.updated_at) === pRemoteAt) return;
+      refresh();
     }).subscribe();
   }
   function logout() {
     var done = function () {
-      hid = null; code = ""; remoteAt = 0; user = null;
+      hid = null; code = ""; remoteAt = 0; pRemoteAt = 0; pHave = false; user = null; myName = "";
       if (chan && sb.removeChannel) { sb.removeChannel(chan) } chan = null;
-      var m = meta(); delete m.hid; delete m.at; delete m.code; delete m.email; setMeta(m);
+      var m = meta(); delete m.hid; delete m.at; delete m.code; delete m.email; delete m.sh; delete m.ph; delete m.pat; setMeta(m);
+      api.others([]);
       api.status("local"); api.render(); showAuth("login", "Sei uscita. I dati restano su questo dispositivo.");
     };
     sb.auth.signOut().then(done, done);
@@ -205,11 +280,11 @@
       api = a;
       sb = window.CSC_FAKE_SUPABASE || window.supabase.createClient(C.url, C.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: "cosasicena.auth" } });
       var a1 = $("#auth"); if (a1) { a1.addEventListener("submit", onAuthSubmit); a1.addEventListener("click", onAuthClick) }
-      window.addEventListener("online", function () { if (hid) { api.status("cloud"); refresh(); if ((api.get().updatedAt || 0) > remoteAt) push() } });
+      window.addEventListener("online", function () { if (hid) { api.status("cloud"); refresh() } });
       window.addEventListener("offline", function () { if (hid) api.status("offline") });
       document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") refresh() });
       var m = meta();
-      if (m.hid) { hid = m.hid; remoteAt = m.at || 0; code = m.code || ""; api.status(online() ? "cloud" : "offline") }
+      if (m.hid) { hid = m.hid; remoteAt = m.at || 0; pRemoteAt = m.pat || 0; code = m.code || ""; myName = m.name || ""; api.status(online() ? "cloud" : "offline") }
       sb.auth.getSession().then(function (r) {
         var s = r && r.data && r.data.session;
         if (s) { user = s.user; return afterLogin() }
@@ -222,25 +297,27 @@
     active: function () { return !!hid },
     showLogin: function () { var m = meta(); delete m.local; setMeta(m); if (user) afterLogin().catch(function (x) { api.toast(errText(x)) }); else showAuth("login") },
     logout: logout,
-    info: function () { var m = meta(); return { hid: hid, linked: !!hid, email: (user && user.email) || m.email || "", code: code, local: !!m.local, aside: aside() } },
+    info: function () { var m = meta(); return { hid: hid, uid: (user && user.id) || m.uid || "", name: myName || m.name || "", linked: !!hid, email: (user && user.email) || m.email || "", code: code, local: !!m.local, aside: aside() } },
+    /* Il nome con cui l'altra persona vede le tue ricette ("di Agnese"). */
+    setName: function (n) { myName = String(n || "").trim().slice(0, 30); var m = meta(); m.name = myName; setMeta(m); changed() },
     putAside: putAside,
-    /* Foto nello spazio privato della casa (Supabase Storage, contenitore "foto", cartella = id della casa). */
+    /* Foto nello spazio privato della casa (Supabase Storage, contenitore "foto", cartella casa/persona). */
     photoUp: function (key, dataUrl) {
-      if (!hid) return Promise.reject(new Error("non collegata"));
+      if (!hid || !user) return Promise.reject(new Error("non collegata"));
       var b = dataUrl.split(","), bin = atob(b[1]), u = new Uint8Array(bin.length);
       for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
       var blob = new Blob([u], { type: "image/jpeg" });
       return sb.storage.from(BUCKET).upload(phPath(key), blob, { upsert: true, contentType: "image/jpeg" }).then(function (r) { if (r.error) throw r.error });
     },
-    photoDown: function (key) {
-      if (!hid) return Promise.reject(new Error("non collegata"));
-      return sb.storage.from(BUCKET).download(phPath(key)).then(function (r) {
+    photoDown: function (key, owner) {
+      if (!hid || !user) return Promise.reject(new Error("non collegata"));
+      return sb.storage.from(BUCKET).download(phPath(key, owner)).then(function (r) {
         if (r.error) throw r.error;
         return new Promise(function (ok, ko) { var fr = new FileReader(); fr.onload = function () { ok(String(fr.result)) }; fr.onerror = ko; fr.readAsDataURL(r.data) });
       });
     },
     photoDel: function (key) {
-      if (!hid) return Promise.reject(new Error("non collegata"));
+      if (!hid || !user) return Promise.reject(new Error("non collegata"));
       return sb.storage.from(BUCKET).remove([phPath(key)]).then(function (r) { if (r.error) throw r.error });
     },
     dropAside: function () { try { localStorage.removeItem(SAFE) } catch (e) {} },

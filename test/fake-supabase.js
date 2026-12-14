@@ -1,5 +1,5 @@
 /* ---------- database finto ---------- */
-const db = { users: {}, households: {}, members: [], n: 0 };
+const db = { users: {}, households: {}, members: [], personal: {}, n: 0 };
 const st = { mute: false }; const pages = []; const files = {};
 const isMember = (uid, hid) => db.members.some(m => m.user_id === uid && m.household_id === hid);
 function pick(row, cols) { if (!cols || cols === '*') return { ...row }; const o = {}; cols.split(',').forEach(c => o[c.trim()] = row[c.trim()]); return o }
@@ -21,14 +21,31 @@ async function handle(req) {
       if (!isMember(uid, h.id)) db.members.push({ household_id: h.id, user_id: uid }); return { data: [h] } }
   }
   if (kind === 'st') {
-    const home = String(req.path || (req.paths || [])[0]).split('/')[0];
+    const parts = String(req.path || (req.paths || [])[0]).split('/'), home = parts[0];
     if (!isMember(uid, home)) return { error: { message: 'new row violates row-level security policy' } };
+    if (req.op !== 'down' && parts[1] !== uid) return { error: { message: 'new row violates row-level security policy' } };
     if (req.op === 'up') { files[req.path] = req.data; return { data: { path: req.path } } }
     if (req.op === 'down') return files[req.path] ? { data: files[req.path] } : { error: { message: 'Object not found' } };
     if (req.op === 'rm') { req.paths.forEach(p => delete files[p]); return { data: [] } }
   }
   const q = req.q;
   if (q.table === 'members') { let rows = db.members.filter(m => m.user_id === uid); if (q.limit) rows = rows.slice(0, q.limit); return { data: rows.map(r => pick(r, q.cols)) } }
+  if (q.table === 'personal') {
+    const fire = r => { if (!st.mute) for (const p of pages) p.evaluate(a => window.__rtFire && window.__rtFire(a), { household_id: r.household_id, user_id: r.user_id, updated_at: r.updated_at }).catch(() => {}) };
+    if (q.op === 'insert') {
+      const v = q.values;
+      if (v.user_id !== uid || !isMember(uid, v.household_id)) return { error: { message: 'new row violates row-level security policy for table "personal"' } };
+      if (db.personal[uid]) return { error: { message: 'duplicate key value violates unique constraint "personal_pkey"' } };
+      db.personal[uid] = JSON.parse(JSON.stringify(v)); fire(db.personal[uid]);
+      return { data: q.ret ? [pick(db.personal[uid], q.ret)] : null } }
+    let rows = Object.values(db.personal).filter(r => isMember(uid, r.household_id) && q.filters.every(([k, v]) => String(r[k]) === String(v)));
+    if (q.op === 'update') {
+      rows = rows.filter(r => r.user_id === uid); // RLS: solo la propria riga
+      rows.forEach(r => Object.assign(r, JSON.parse(JSON.stringify(q.values))));
+      rows.forEach(fire);
+      return { data: q.ret ? rows.map(r => pick(r, q.ret)) : null } }
+    return { data: rows.map(r => pick(r, q.cols)) }
+  }
   if (q.table === 'households') {
     let rows = Object.values(db.households).filter(h => isMember(uid, h.id) && q.filters.every(([k, v]) => String(h[k]) === String(v)));
     if (q.op === 'update') {
@@ -44,13 +61,14 @@ const FAKE = () => {
   const S = 'fake.session', ses = () => { try { return JSON.parse(localStorage.getItem(S)) } catch (e) { return null } };
   const call = o => window.fakeDb(JSON.stringify({ ...o, uid: (ses() || { user: {} }).user.id })).then(JSON.parse);
   const subs = [];
-  window.__rtFire = p => subs.forEach(s => { if (s.f === 'id=eq.' + p.id) s.cb({ new: p }) });
+  window.__rtFire = p => subs.forEach(s => { if (p.id ? s.f === 'id=eq.' + p.id : s.f === 'household_id=eq.' + p.household_id) s.cb({ new: p }) });
   function Q(t) { this.q = { table: t, op: 'select', filters: [] } }
-  Q.prototype.select = function (c) { if (this.q.op === 'update') this.q.ret = c; else this.q.cols = c; return this };
+  Q.prototype.select = function (c) { if (this.q.op === 'update' || this.q.op === 'insert') this.q.ret = c; else this.q.cols = c; return this };
   Q.prototype.limit = function (n) { this.q.limit = n; return this };
   Q.prototype.eq = function (k, v) { this.q.filters.push([k, v]); return this };
   Q.prototype.single = function () { this.q.single = true; return this };
   Q.prototype.update = function (o) { this.q.op = 'update'; this.q.values = o; return this };
+  Q.prototype.insert = function (o) { this.q.op = 'insert'; this.q.values = o; return this };
   Q.prototype.then = function (a, b) { return call({ kind: 'q', q: this.q }).then(a, b) };
   window.CSC_FAKE_SUPABASE = {
     auth: {
@@ -67,6 +85,7 @@ const FAKE = () => {
     }) },
     rpc: (name, args) => call({ kind: 'rpc', name, args: args || {} }),
     channel: () => { const c = { on: (ev, o, cb) => { subs.push({ f: o.filter, cb }); return c }, subscribe: () => c }; return c },
+    __raw: o => call(o),
     removeChannel: () => { subs.length = 0 }
   };
 };
