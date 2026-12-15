@@ -50,7 +50,7 @@ const srv = http.createServer((q, r) => { const p = path.join(root, decodeURICom
   // 4) Oggi: striscia dei giorni
   await page.goto(base + APP + '#oggi');
   await page.click('.day[data-v="2"]');
-  ok(/Cena di martedì/i.test(await page.textContent('.hero')), 'tocco martedì e vedo la cena di martedì');
+  ok((new Date().getDay() === 2 ? /Cena di stasera/i : /Cena di martedì/i).test(await page.textContent('.hero')), 'tocco martedì e vedo la cena di martedì');
 
   // 5) Settimana: generatore. Le ricette di base da 15 minuti sono solo 4: con 4 serate "zero voglia" il menù usa solo quelle,
   //    con 5 l'app avvisa che non trova abbastanza piatti e non cambia il menù.

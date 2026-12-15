@@ -328,6 +328,18 @@
       if (!hid || !user) return Promise.reject(new Error("non collegata"));
       return sb.storage.from(BUCKET).remove([phPath(key)]).then(function (r) { if (r.error) throw r.error });
     },
+    /* Chiama un servizio dello spazio Supabase (es. "leggi-ricetta"). Serve l'accesso. */
+    callFn: function (name, body) {
+      if (!hid || !user) return Promise.reject(new Error("Serve l'accesso"));
+      return sb.functions.invoke(name, { body: body }).then(function (r) {
+        if (r.error) {
+          var c = r.error.context;
+          if (c && c.json) return c.json().then(function (j) { throw new Error((j && j.error) || "Il servizio non risponde") }, function () { throw new Error("Il servizio non risponde") });
+          throw new Error(/fetch|network/i.test(r.error.message || "") ? "Non c'è rete" : "Il servizio non risponde");
+        }
+        return r.data;
+      });
+    },
     dropAside: function () { try { localStorage.removeItem(SAFE) } catch (e) {} },
     aside: aside
   };

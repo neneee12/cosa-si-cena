@@ -28,7 +28,7 @@ const srv = http.createServer((q, r) => { let u = decodeURIComponent(q.url.split
     await page.goto(base + '#' + t); await page.waitForSelector('#main section, #main details');
     ok((await page.innerHTML('#main')).length > 200, 'offline: scheda ' + t + ' si apre');
   }
-  ok(await page.evaluate(async () => { await document.fonts.ready; const f=[...document.fonts]; return f.some(x => x.status === 'loaded') && f.every(x => x.status !== 'error') }), 'offline: i caratteri dell\'app si caricano senza rete');
+  ok(await page.evaluate(() => /-apple-system|system-ui/.test(getComputedStyle(document.body).fontFamily) && [...document.fonts].every(x => x.status !== 'error')), 'offline: i caratteri sono quelli del telefono, niente da scaricare');
   await page.goto(base + '#ricette'); await page.click('[data-act="recipe"][data-rid="pastabroccoli"]');
   await page.click('.sheet [data-act="cook"]'); await page.click('[data-act="cmnext"]'); await page.click('[data-act="cmtimer"]'); await page.waitForTimeout(1500);
   ok((await page.textContent('[data-act="cmtimer"]')) === 'Pausa' && /0[0-5]:[0-5]\d/.test(await page.textContent('.cm .big-time')), 'offline: modalità cucina e timer funzionano');

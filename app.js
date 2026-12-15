@@ -190,6 +190,56 @@ function photoFetch(ck,key,owner){
     phFetch[ck]=Date.now()+60000;
     CSCSync.photoDown(key,owner).then(function(d){if(d){photoCache(ck,d);renderMain();if(ov&&ov.type==="recipe")renderOv()}}).catch(function(){})}
   return""}
+/* ---------- Leggere foto e link: testo dalle foto (sul telefono, gratis), codici a barre, pagine di ricette ---------- */
+function absUrl(p){return new URL(p,location.href).href}
+var loaded={};
+function loadScript(src){return loaded[src]||(loaded[src]=new Promise(function(ok,ko){var sc=document.createElement("script");sc.src=src;sc.onload=function(){ok()};sc.onerror=function(){delete loaded[src];ko(new Error("Non riesco a caricare il lettore: serve la rete la prima volta."))};document.head.appendChild(sc)}))}
+function shrinkTo(file,max){return new Promise(function(ok,ko){var fr=new FileReader();fr.onerror=function(){ko(new Error("Non riesco a leggere questa foto."))};
+  fr.onload=function(){var im=new Image();im.onerror=function(){ko(new Error("Non riesco a leggere questa foto."))};
+    im.onload=function(){var sc=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.max(1,Math.round(im.width*sc));c.height=Math.max(1,Math.round(im.height*sc));
+      c.getContext("2d").drawImage(im,0,0,c.width,c.height);ok(c)};im.src=String(fr.result)};fr.readAsDataURL(file)})}
+var ocrW=null,ocrProg=null;
+function ocrReady(){return!!ocrW}
+function ocrText(file,onp){ocrProg=onp||null;
+  return loadScript(absUrl("vendor/ocr/tesseract.min.js")).then(function(){
+    if(!ocrW)ocrW=Tesseract.createWorker("ita",1,{workerPath:absUrl("vendor/ocr/worker.min.js"),corePath:absUrl("vendor/ocr/"),langPath:absUrl("vendor/ocr"),
+      logger:function(m){if(ocrProg&&m&&m.status==="recognizing text")ocrProg(m.progress||0)}}).catch(function(e){ocrW=null;throw e});
+    return Promise.all([ocrW,shrinkTo(file,1800)])}).then(function(x){return x[0].recognize(x[1])}).then(function(r){return String(r&&r.data&&r.data.text||"")})}
+var bcReady=false;
+function readCode(file){return loadScript(absUrl("vendor/barcode/zxing-reader.js")).then(function(){
+    if(!bcReady){ZXingWASM.prepareZXingModule({overrides:{locateFile:function(p,pre){return/\.wasm$/.test(p)?absUrl("vendor/barcode/zxing_reader.wasm"):pre+p}}});bcReady=true}
+    return shrinkTo(file,1600)}).then(function(c){return ZXingWASM.readBarcodes(c.getContext("2d").getImageData(0,0,c.width,c.height),{formats:["EAN13","EAN8","UPCA","UPCE"],tryHarder:true,maxNumberOfSymbols:1})})
+  .then(function(rs){var r=(rs||[]).filter(function(x){return x.isValid})[0];return r?r.text:""})}
+/* Open Food Facts: archivio libero dei prodotti del supermercato, si cerca col codice a barre. */
+function productByCode(code){return fetch("https://world.openfoodfacts.org/api/v2/product/"+encodeURIComponent(code)+".json?fields=product_name,product_name_it,generic_name_it,brands,quantity")
+  .then(function(r){return r.json()}).then(function(j){if(!j||j.status!==1||!j.product)return null;var p=j.product,n=String(p.product_name_it||p.product_name||p.generic_name_it||"").trim();
+    return n?{n:n.toLowerCase().slice(0,60),q:String(p.quantity||"").slice(0,20),b:String(p.brands||"").split(",")[0]}:null})}
+/* Una data di scadenza scritta sulla confezione (es. 12/01/27 o 12.01.2027), se è da oggi in poi. */
+function findExp(t){var rx=/(\d{1,2})\s?[\/.\-]\s?(\d{1,2})\s?[\/.\-]\s?(\d{2,4})/g,m,today=iso(new Date()),best="";
+  while((m=rx.exec(t))){var d=Number(m[1]),mo=Number(m[2]),y=Number(m[3]);if(y<100)y+=2000;if(d<1||d>31||mo<1||mo>12||y<2020||y>2040)continue;var x=y+"-"+pad(mo)+"-"+pad(d);if(x>=today&&(!best||x<best))best=x}
+  return best}
+/* Righe dello scontrino: si tengono quelle con un prezzo in fondo, tolti totali, pagamenti, sconti e intestazioni. */
+var RSTOP=/(totale|subtot|contant|resto|\biva\b|imponibil|pagament|pagato|bancomat|carta|credito|debito|scont|risparmi|documento|scontrino|cassa|cassier|operator|p\.? ?iva|codice fiscale|telefono|\btel\b|grazie|arrivederci|pezzi|articoli|\bpunti|saldo|buon[oi]|ticket|arrotond|transazion|importo|reparto|tessera|fedelt|vendita|prestazione|\bvia\b|viale|piazza|corso|\bspa\b|\bsrl\b|\bs\.p\.a)/i;
+function parseReceipt(t){var out=[],seen={},known=allIngs().sort(function(a,b){return b.length-a.length});
+  String(t||"").split(/\r?\n/).forEach(function(l){l=l.replace(/\s+/g," ").trim();
+    var m=/^(.*?[a-zà-ù].*?)\s+-?\d{1,4}\s?[,.]\s?\d{2}\s*(?:€|eur|[a-z]{1,2}|\*|%)?\s*$/i.exec(l);if(!m||RSTOP.test(l))return;
+    var n=(" "+m[1]+" ").replace(/\s\d+([,.]\d+)?\s?(x|kg|gr|g|lt|l|ml|cl|pz|%)(?=\s)/gi," ").replace(/\s(x|kg|gr|pz)(?=\s)/gi," ").replace(/[^a-zà-ù' ]/gi," ").replace(/\s+/g," ").trim().toLowerCase();
+    if(n.replace(/[^a-zà-ù]/g,"").length<3)return;
+    var k=known.filter(function(x){return(" "+n+" ").indexOf(" "+x+" ")>-1||(" "+n+" ").indexOf(" "+x+"s ")>-1})[0];
+    var nm=k||n;if(seen[nm])return;seen[nm]=1;out.push({n:nm.slice(0,50),raw:l})});
+  return out}
+/* Mette una ricetta letta da un sito nel formato dell'import da testo, che poi compila il modulo. */
+function recipeToText(d){var L=[d.name||""],y=/(\d+)/.exec(d.yield||"");if(d.url)L.push(d.url);if(y)L.push("Per "+y[1]+" persone");if(d.minutes)L.push("Tempo totale: "+d.minutes+" minuti");
+  L.push("Ingredienti:");(d.ingredients||[]).forEach(function(x){L.push(x)});L.push("Preparazione:");(d.steps||[]).forEach(function(x,i){L.push((i+1)+". "+x)});return L.join("\n")}
+function importLink(url){var st=$("#impst"),tx=$("#imp");if(!st||!tx)return;
+  if(!/^https?:\/\/\S+\.\S+/i.test(url)){st.textContent="Incolla un link che inizi con https://";return}
+  if(!(window.CSCSync&&CSCSync.active())){st.textContent="Per leggere i link serve l'accesso: entra con il tuo account da Tu → Livello e ricordi.";return}
+  st.textContent="Leggo la pagina...";
+  CSCSync.callFn("leggi-ricetta",{url:url}).then(function(d){
+    if(!d||d.error)throw new Error(d&&d.error||"");
+    tx.value=d.kind==="recipe"?recipeToText(d):(d.text||"")+"\n"+url;runFree();
+    if(d.kind!=="recipe"){var s0=$("#impst");if(s0)s0.textContent="Il sito non dice in modo chiaro quali sono ingredienti e passi: ho provato a capirlo dal testo. "+s0.textContent}
+  }).catch(function(e){st.textContent=(e&&e.message&&!/fetch|network|Failed/i.test(e.message)?e.message+". ":"Non riesco a leggere questo link. ")+"Puoi sempre copiare il testo della ricetta e incollarlo qui sotto."})}
 function resizeImage(file,cb){
   var fr=new FileReader();fr.onerror=function(){cb(null)};
   fr.onload=function(){var im=new Image();im.onerror=function(){cb(null)};
@@ -596,9 +646,10 @@ function viewWeek(){
     h+='</section>'}
   return h}
 
+var frMsg="";
 function viewFridge(){
   var h='',fs=fridgeSorted();
-  h+='<section class="card stack"><h2 style="margin:0">Aggiungi al frigo</h2><form data-form="fridge" class="stack"><div class="row"><label class="f" style="flex:1;min-width:150px">Cosa<input type="text" name="n" list="ingl" required placeholder="es. spinaci" autocomplete="off"></label><label class="f" style="width:110px">Quanto<input type="text" name="q" placeholder="200 g"></label></div><div class="row" style="align-items:flex-end"><label class="f" style="flex:1">Scade il (facoltativo)<input type="date" name="e"></label><button class="btn p" type="submit">Aggiungi</button></div><datalist id="ingl">'+allIngs().map(function(n){return'<option value="'+esc(n)+'">'}).join("")+'</datalist></form></section>';
+  h+='<section class="card stack"><h2 style="margin:0">Aggiungi al frigo</h2><div class="row"><label class="btn" style="cursor:pointer;flex:1">Foto dello scontrino<input type="file" id="frrcpt" accept="image/*" style="display:none"></label><label class="btn" style="cursor:pointer;flex:1">Foto del prodotto<input type="file" id="frprod" accept="image/*" capture="environment" style="display:none"></label></div><p class="small muted" id="frst" role="status" style="margin:0">'+esc(frMsg)+'</p><form data-form="fridge" class="stack"><div class="row"><label class="f" style="flex:1;min-width:150px">Cosa<input type="text" name="n" list="ingl" required placeholder="es. spinaci" autocomplete="off"></label><label class="f" style="width:110px">Quanto<input type="text" name="q" placeholder="200 g"></label></div><div class="row" style="align-items:flex-end"><label class="f" style="flex:1">Scade il (facoltativo)<input type="date" name="e"></label><button class="btn p" type="submit">Aggiungi</button></div><datalist id="ingl">'+allIngs().map(function(n){return'<option value="'+esc(n)+'">'}).join("")+'</datalist></form></section>';
   h+='<section class="card stack"><div class="row sb"><h2 style="margin:0">Nel frigo</h2><span class="pill">'+fs.length+'</span></div>';
   if(!fs.length)h+='<p class="small muted" style="margin:0">Scrivi qui cosa avete in casa: il menù sceglie prima i piatti che lo usano e la spesa non te lo fa ricomprare.</p>';
   else h+='<ul class="list">'+fs.map(function(f){var lb=expLabel(f),warn=expSoon(f,1);return'<li><div class="g"><b>'+esc(cap1(f.n))+'</b>'+(f.q?' <span class="muted small">'+esc(f.q)+'</span>':"")+(lb?'<div><span class="pill'+(warn?" warn":expSoon(f,3)?" tk":"")+'">'+lb+'</span></div>':"")+'</div><button class="btn sm g" data-act="frdel" data-id="'+f.id+'">Finito</button></li>'}).join("")+'</ul>';
@@ -718,7 +769,9 @@ function parseIngs(txt){
 function parseSteps(txt){return txt.split(/\n/).map(function(l){return l.trim()}).filter(Boolean).slice(0,30).map(function(l){var m=/^(.*?)\s*\|\s*(\d{1,3})\s*$/.exec(l);return m&&m[1]?{x:m[1],m:Number(m[2])}:{x:l.replace(/\s*\|\s*$/,"")}})}
 var SAMPLE=null,SAMPLE_IMG="";
 function impBox(){
-  return'<div class="card stack"><h3>Importa da Instagram o da un testo</h3><p class="hint" style="margin:0">Apri il post su Instagram, copia la didascalia (tieni premuto sul testo e scegli Copia) e incollala qui sotto. Il sito riconosce da solo ingredienti e passaggi, senza usare Claude.</p><textarea id="imp" rows="5" placeholder="Incolla qui la didascalia o il testo della ricetta"></textarea><div class="row"><button type="button" class="btn p" data-act="importfree">Compila (gratis)</button></div>'+(SAMPLE?'<details><summary class="small muted" style="cursor:pointer;min-height:36px">Testo disordinato o solo uno screenshot?</summary><div class="stack" style="margin-top:8px"><p class="hint" style="margin:0">Claude legge meglio i testi confusi e le immagini, ma usa il tuo utilizzo di Claude.</p>'+(SAMPLE_IMG?'<label class="f">Screenshot (facoltativo)<input type="file" id="impf" accept="'+esc(SAMPLE_IMG)+'"></label>':"")+'<div class="row"><button type="button" class="btn" data-act="import">Compila con Claude</button></div></div></details>':"")+'<p id="impst" class="small muted" style="margin:0" role="status"></p></div>'}
+  return'<div class="card stack"><h3>Importa da un sito</h3><p class="hint" style="margin:0">Incolla il link di una ricetta (GialloZafferano, Cucchiaio d\'argento, un blog...): leggo nome, ingredienti e passi.</p><div class="row"><input type="url" id="implink" inputmode="url" autocapitalize="off" placeholder="https://..." style="flex:1;min-width:0"><button type="button" class="btn p" data-act="implink">Leggi</button></div></div>'+
+    '<div class="card stack"><h3>Da una foto</h3><p class="hint" style="margin:0">Un libro, un quaderno, uno screenshot: leggo il testo dalla foto, sul telefono e gratis. Funziona meglio con foto dritte e ben illuminate.</p><label class="btn" style="cursor:pointer">Scegli o scatta una foto<input type="file" id="impocr" accept="image/*" style="display:none"></label></div>'+
+    '<div class="card stack"><h3>Importa da Instagram o da un testo</h3><p class="hint" style="margin:0">Apri il post su Instagram, copia la didascalia (tieni premuto sul testo e scegli Copia) e incollala qui sotto. Il sito riconosce da solo ingredienti e passaggi, senza usare Claude.</p><textarea id="imp" rows="5" placeholder="Incolla qui la didascalia o il testo della ricetta"></textarea><div class="row"><button type="button" class="btn p" data-act="importfree">Compila (gratis)</button></div>'+(SAMPLE?'<details><summary class="small muted" style="cursor:pointer;min-height:36px">Testo disordinato o solo uno screenshot?</summary><div class="stack" style="margin-top:8px"><p class="hint" style="margin:0">Claude legge meglio i testi confusi e le immagini, ma usa il tuo utilizzo di Claude.</p>'+(SAMPLE_IMG?'<label class="f">Screenshot (facoltativo)<input type="file" id="impf" accept="'+esc(SAMPLE_IMG)+'"></label>':"")+'<div class="row"><button type="button" class="btn" data-act="import">Compila con Claude</button></div></div></details>':"")+'<p id="impst" class="small muted" style="margin:0" role="status"></p></div>'}
 /*PARSER-START*/
 var UNITS={kg:"kg",g:"g",gr:"g",grammi:"g",grammo:"g",ml:"ml",cl:"cl",l:"l",lt:"l",litro:"l",litri:"l",cucchiaio:"cucch.",cucchiai:"cucch.",cucchiaino:"cucch.",cucchiaini:"cucch.",spicchio:"spicchi",spicchi:"spicchi",mazzetto:"mazzetto",mazzetti:"mazzetto",barattolo:"bar.",barattoli:"bar.",lattina:"bar.",lattine:"bar."};
 var convUsed=false;
@@ -805,6 +858,7 @@ function runFree(){
   var st=$("#impst"),txt=($("#imp")||{}).value||"",F=$('form[data-form="recipe"]');
   if(!st||!F)return;
   if(!txt.trim()){st.textContent="Incolla prima il testo della ricetta.";return}
+  if(/^https?:\/\/\S+$/i.test(txt.trim())&&window.CSCSync&&CSCSync.active()){importLink(txt.trim());return}
   var r=parseText(txt);
   if(!r.d.ingredienti&&!r.d.passi){st.textContent="Non ho trovato ingredienti né passaggi. Prova a incollare il testo intero"+(SAMPLE?" oppure usa Claude qui sotto.":".");return}
   fillFrom(F,r.d);
@@ -862,6 +916,10 @@ function renderOv(){
   else if(ov.type==="shared"){var sr=ov.r;
     h='<div class="row sb"><h2 style="margin:0">'+esc(sr.name)+'</h2><button class="btn sm" data-act="closeov">Chiudi</button></div><p class="small muted" style="margin:0">Ricetta arrivata con un link. Se ti piace, salvala tra le tue.</p><div class="row"><span class="pill">'+sr.t+' min</span><span class="pill">≈ '+eur(rcost(sr))+'</span></div><h3>Ingredienti per 2</h3>'+ingrHtml(sr)+'<h3>Passi</h3><ol style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px">'+sr.steps.map(function(x){return'<li>'+esc(x.x)+(x.m?' <span class="pill">'+x.m+' min</span>':"")+'</li>'}).join("")+'</ol><button class="btn p big" data-act="savshared">Salva tra le mie ricette</button>'}
   else if(ov.type==="anno"){h=yearHtml()}
+  else if(ov.type==="rcpt"){var nsel=ov.items.filter(function(x){return x.on}).length;
+    h='<div class="row sb"><h2 style="margin:0">Dallo scontrino</h2><button class="btn sm" data-act="closeov">Annulla</button></div>'+(ov.items.length?'<p class="small muted" style="margin:0">Togli la spunta a quello che non va in frigo e correggi i nomi se serve.</p><ul class="list">'+ov.items.map(function(x,k){return'<li><input type="checkbox" class="rck" data-chg="rcon" data-i="'+k+'"'+(x.on?" checked":"")+' aria-label="Metti in frigo"><input type="text" value="'+esc(x.n)+'" data-chg="rcname" data-i="'+k+'" aria-label="Nome" style="flex:1;min-width:0"></li>'}).join("")+'</ul>'+
+      '<label class="tgl"><input type="checkbox" data-chg="rcshop"'+(ov.shop?" checked":"")+'><span>Spunta anche queste cose nella lista della spesa</span></label><button class="btn p big" data-act="rcsave"'+(nsel?"":" disabled")+'>Metti nel frigo ('+nsel+')</button>':'<p class="muted" style="margin:0">Non ho trovato righe con un prodotto e un prezzo. Prova con una foto più vicina e dritta, con lo scontrino ben steso.</p>')+
+      '<details><summary class="small muted" style="cursor:pointer;min-height:36px">Testo letto dalla foto</summary><pre class="ocr">'+esc(ov.raw)+'</pre></details>'}
   else if(ov.type==="ingr"){
     var r2=recipe(ov.rid);h='<div class="row sb"><h2 style="margin:0">Ingredienti</h2><button class="btn sm" data-act="closeov">Chiudi</button></div><p class="muted" style="margin:0">'+esc(r2.name)+', per 2</p>'+ingrHtml(r2)}
   else if(ov.type==="log"){
@@ -977,6 +1035,27 @@ document.addEventListener("change",function(e){
     resizeImage(ff,function(d){if(!ov||ov.type!=="rate")return;if(d){ov.photo=d;renderOv()}else toast("Non riesco a leggere questa foto.")});return}
   if(e.target&&e.target.id==="rcphoto"&&e.target.files&&e.target.files[0]&&ov&&ov.type==="recipe"){var fr2=e.target.files[0],prid=e.target.dataset.rid;e.target.value="";
     resizeImage(fr2,function(d){if(!d){toast("Non riesco a leggere questa foto.");return}if(!photoSet("r:"+prid,d))toast("La foto non entra: spazio finito su questo dispositivo.");touch();if(ov&&ov.type==="recipe")renderOv();renderMain()});return}
+  if(e.target&&e.target.id==="impocr"&&e.target.files&&e.target.files[0]){var fo=e.target.files[0],ist=$("#impst");e.target.value="";
+    if(ist)ist.textContent=ocrReady()?"Leggo la foto...":"Preparo il lettore (la prima volta scarica circa 6 MB, poi resta sul telefono)...";
+    ocrText(fo,function(pr){var s1=$("#impst");if(s1)s1.textContent="Leggo la foto... "+Math.round(pr*100)+"%"}).then(function(t){var tx=$("#imp");if(!tx)return;
+      if(t.replace(/\s/g,"").length<20){$("#impst").textContent="Nella foto non vedo abbastanza testo. Prova con una foto più vicina e dritta.";return}
+      tx.value=t.trim();runFree()}).catch(function(x){try{console.warn("ocr",x)}catch(z){}var s2=$("#impst");if(s2)s2.textContent=x&&x.message||"Non riesco a leggere la foto."});return}
+  if(e.target&&e.target.id==="frrcpt"&&e.target.files&&e.target.files[0]){var fr3=e.target.files[0];e.target.value="";
+    frSay(ocrReady()?"Leggo lo scontrino...":"Preparo il lettore (la prima volta scarica circa 6 MB, poi resta sul telefono)...");
+    ocrText(fr3,function(pr){frSay("Leggo lo scontrino... "+Math.round(pr*100)+"%")}).then(function(t){frSay("");
+      ov={type:"rcpt",raw:t,shop:true,items:parseReceipt(t).map(function(x){return{n:x.n,on:true}})};renderOv()}).catch(function(x){frSay(x.message||"Non riesco a leggere la foto.")});return}
+  if(e.target&&e.target.id==="frprod"&&e.target.files&&e.target.files[0]){var fp=e.target.files[0];e.target.value="";frSay("Cerco il codice a barre...");
+    readCode(fp).then(function(code){
+      if(!code){frSay("Non vedo il codice a barre. Fotografalo da vicino, dritto e a fuoco, oppure scrivi il nome qui sotto.");return}
+      frSay("Codice "+code+": cerco il prodotto...");
+      return productByCode(code).catch(function(){return null}).then(function(pr){
+        var F=$('form[data-form="fridge"]');if(!F)return;
+        if(!pr){frSay("Codice "+code+": il prodotto non è nell'archivio. Scrivi il nome qui sotto.");F.elements.n.focus();return}
+        F.elements.n.value=pr.n;if(pr.q)F.elements.q.value=pr.q;
+        frSay("Trovato: "+pr.n+(pr.b?" ("+pr.b+")":"")+". Cerco anche la scadenza sulla foto...");
+        return ocrText(fp).then(function(t){var ex=findExp(t);if(ex)F.elements.e.value=ex;frSay("Trovato: "+pr.n+(pr.b?" ("+pr.b+")":"")+"."+(ex?" Scadenza letta: "+prettyDate(ex)+".":" La scadenza non si legge: se vuoi scrivila tu.")+" Controlla e premi Aggiungi.")})
+          .catch(function(){frSay("Trovato: "+pr.n+". Controlla e premi Aggiungi.")})})
+    }).catch(function(x){frSay(x.message||"Non riesco a leggere la foto.")});return}
   if(e.target&&e.target.id==="bkfile"&&e.target.files&&e.target.files[0]){var fr=new FileReader();fr.onload=function(){bkApply(String(fr.result))};fr.readAsText(e.target.files[0]);e.target.value=""}});
 document.addEventListener("toggle",function(e){if(e.target&&e.target.id==="plist")priceOpen=e.target.open},true);
 document.addEventListener("click",function(e){
@@ -1003,6 +1082,13 @@ document.addEventListener("click",function(e){
       else toast(su);break;
     case"savshared":var nr0=clone(ov.r);state.custom.push(nr0);rmW(nr0.id).st="prova";syncCustom(state.custom);ov={type:"recipe",rid:nr0.id};touch();renderOv();renderMain();toast("Salvata tra le tue, come “Da provare”.");break;
     case"anno":ov={type:"anno",y:new Date().getFullYear()};renderOv();break;
+    case"implink":importLink((($("#implink")||{}).value||"").trim());break;
+    case"rcsave":document.querySelectorAll('[data-chg="rcname"]').forEach(function(x){var it=ov.items[Number(x.dataset.i)];if(it)it.n=x.value.trim().toLowerCase()});
+      var add=ov.items.filter(function(x){return x.on&&x.n}),nadd=0,nck=0;
+      add.forEach(function(x){if(!state.fridge.some(function(f){return f.n===x.n})){state.fridge.push({id:uid(),n:x.n,q:"",exp:""});nadd++}});
+      if(ov.shop){buildList().trips.forEach(function(T){T.items.forEach(function(o){if(o.extra||w.checked[o.key])return;var on=o.n.toLowerCase(),w1=on.split(" ")[0];
+        if(add.some(function(x){return x.n===on||(w1.length>=4&&(" "+x.n+" ").indexOf(" "+w1)>-1)})){w.checked[o.key]=meId()||1;nck++}})})}
+      ov=null;touch();renderOv();renderMain();frSay("");toast("Nel frigo: "+nadd+(nadd===1?" cosa nuova":" cose nuove")+(nck?". Spuntate nella spesa: "+nck:"")+".");break;
     case"annoy":ov.y=Number(v);renderOv();break;
     case"mode":var kk=el.dataset.k||"d",d=slotOf(kk,i);d.mode=v;if(v==="cook"&&!d.rid)swapOne(i,kk);touch();renderMain();break;
     case"energy":var k2=el.dataset.k||"d",d2=slotOf(k2,i);d2.energy=v;var r=recipe(d2.rid);if(d2.mode==="cook"&&(!r||r.t>LIM[v]))swapOne(i,k2);touch();renderMain();break;
@@ -1072,6 +1158,7 @@ document.addEventListener("click",function(e){
     case"logopen":ov={type:"log",kind:el.dataset.kind};renderOv();break;
     case"logdel":state.log=state.log.filter(function(x){return x.id!==el.dataset.id});touch();renderMain();break;
   }});
+function frSay(t){frMsg=t;var el=$("#frst");if(el)el.textContent=t}
 function alert_(msg){var m=$("#main"),p=document.createElement("div");p.className="card";p.style.borderColor="var(--warn)";p.setAttribute("role","status");p.textContent=msg;m.insertBefore(p,m.firstChild);setTimeout(function(){p.remove()},6000)}
 document.addEventListener("change",function(e){
   var el=e.target.closest("[data-chg]");if(!el)return;var w=state.week,k=el.dataset.chg;
@@ -1080,6 +1167,9 @@ document.addEventListener("change",function(e){
   else if(k==="bft"){w.breakfasts[Number(el.dataset.i)].t=el.value;touch()}
   else if(k==="price"){var pv=num(el.value),pn=el.dataset.n;if(pv>0)state.prices[pn]=Math.round(pv*100)/100;else delete state.prices[pn];touch();renderMain()}
   else if(k==="ltime"){if(el.value){state.lunchTime=el.value;touch();renderMain()}}
+  else if(k==="rcon"&&ov&&ov.type==="rcpt"){ov.items[Number(el.dataset.i)].on=el.checked;renderOv()}
+  else if(k==="rcname"&&ov&&ov.type==="rcpt"){ov.items[Number(el.dataset.i)].n=el.value.trim().toLowerCase()}
+  else if(k==="rcshop"&&ov&&ov.type==="rcpt"){ov.shop=el.checked}
   else if(k==="chk"){if(el.checked)w.checked[el.dataset.k]=meId()||1;else delete w.checked[el.dataset.k];touch(true);renderMain()}
   else if(k==="dbl"){var di=Number(el.dataset.i),lp=w.lunchPlan[di];if(lp){if(el.checked){lp.mode="left"}else if(lp.mode==="left"){lp.mode="free"}}touch();renderMain()}
   else if(k==="dtime"){if(el.value){state.dinnerTime=el.value;touch();renderMain()}}

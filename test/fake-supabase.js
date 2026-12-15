@@ -1,6 +1,6 @@
 /* ---------- database finto ---------- */
 const db = { users: {}, households: {}, members: [], personal: {}, n: 0 };
-const st = { mute: false }; const pages = []; const files = {};
+const st = { mute: false, fn: null }; const pages = []; const files = {};
 const isMember = (uid, hid) => db.members.some(m => m.user_id === uid && m.household_id === hid);
 function pick(row, cols) { if (!cols || cols === '*') return { ...row }; const o = {}; cols.split(',').forEach(c => o[c.trim()] = row[c.trim()]); return o }
 async function handle(req) {
@@ -20,6 +20,7 @@ async function handle(req) {
       if (!h) return { error: { message: 'Codice non trovato' } };
       if (!isMember(uid, h.id)) db.members.push({ household_id: h.id, user_id: uid }); return { data: [h] } }
   }
+  if (kind === 'fn') return st.fn ? { data: st.fn(req.name, req.body) } : { error: { message: 'no function' } };
   if (kind === 'st') {
     const parts = String(req.path || (req.paths || [])[0]).split('/'), home = parts[0];
     if (!isMember(uid, home)) return { error: { message: 'new row violates row-level security policy' } };
@@ -84,6 +85,7 @@ const FAKE = () => {
       remove: paths => call({ kind: 'st', op: 'rm', paths })
     }) },
     rpc: (name, args) => call({ kind: 'rpc', name, args: args || {} }),
+    functions: { invoke: (name, o) => call({ kind: 'fn', name, body: (o || {}).body }) },
     channel: () => { const c = { on: (ev, o, cb) => { subs.push({ f: o.filter, cb }); return c }, subscribe: () => c }; return c },
     __raw: o => call(o),
     removeChannel: () => { subs.length = 0 }
