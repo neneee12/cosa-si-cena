@@ -2,6 +2,8 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' data: blob: https://bgbbtwywzjmnvwpddset.supabase.co wss://bgbbtwywzjmnvwpddset.supabase.co https://world.openfoodfacts.org; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Cosa si cena</title>
 <meta name="theme-color" content="#231e33">
@@ -30,11 +32,5 @@
 <script src="config.js"></script>
 <script src="sync.js"></script>
 <script src="app.js"></script>
-<script>
-/* Installazione offline: registra il service worker (solo su https o localhost). */
-if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
-  window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}) });
-}
-</script>
 </body>
 </html>

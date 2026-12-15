@@ -31,6 +31,9 @@
     if (/password.*(6|characters|short)/i.test(m)) return "La password deve avere almeno 6 caratteri.";
     if (/codice non trovato/i.test(m)) return "Codice non trovato: controlla le 6 lettere e numeri.";
     if (/signups? not allowed|signup.*disabled/i.test(m)) return "Le iscrizioni sono chiuse: chiedi a chi ha creato l'app di riaprirle.";
+    if (/troppi tentativi/i.test(m)) return "Troppi codici sbagliati: per sicurezza riprova tra un'ora.";
+    if (/password.*(8|weak|debole)|weak password/i.test(m)) return "Password troppo semplice: usa almeno 8 caratteri, meglio con lettere e numeri.";
+    if (/same.*password|different from the old/i.test(m)) return "La nuova password deve essere diversa da quella di prima.";
     if (/rate limit|too many/i.test(m)) return "Troppi tentativi in poco tempo: aspetta qualche minuto e riprova.";
     if (/fetch|network|failed to fetch|load failed/i.test(m) || !online()) return "Non c'è rete: riprova quando sei online.";
     return "Qualcosa è andato storto (" + m + "). Riprova.";
@@ -43,7 +46,15 @@
     document.body.classList.add("lock");
     var h = '<div class="auth" role="dialog" aria-modal="true" aria-labelledby="authttl"><div class="in">' +
       '<div class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M4 15h24a12 10 0 0 1-24 0z"/><path class="st" d="M12 5c-2 2 2 3 0 6M18 5c-2 2 2 3 0 6"/></svg></div>';
-    if (mode === "home") {
+    if (mode === "reset") {
+      h += '<h1 id="authttl">Password dimenticata</h1><p class="muted">Scrivi la tua email: ti mando un link per sceglierne una nuova.</p>' +
+        '<form data-auth="reset" class="stack"><label class="f">Email<input type="email" name="email" autocomplete="email" inputmode="email" autocapitalize="off" required></label>' +
+        '<button class="btn p big" type="submit">Mandami il link</button></form><button type="button" class="btn g" data-auth="tologin">Torna all\'accesso</button>';
+    } else if (mode === "newpass") {
+      h += '<h1 id="authttl">Nuova password</h1><p class="muted">Scegli la nuova password per entrare.</p>' +
+        '<form data-auth="newpass" class="stack"><label class="f">Nuova password (almeno 8 caratteri)<input type="password" name="password" minlength="8" autocomplete="new-password" required></label>' +
+        '<button class="btn p big" type="submit">Salva e entra</button></form>';
+    } else if (mode === "home") {
       h += '<h1 id="authttl">Lo spazio di casa</h1><p class="muted">I dati dell\'app stanno in uno spazio condiviso. Chi lo crea riceve un codice di 6 caratteri da dare all\'altra persona.</p>' +
         '<button type="button" class="btn p big" data-auth="create">Crea lo spazio di casa</button>' +
         '<form data-auth="join" class="stack"><label class="f">Hai già un codice?<input type="text" name="code" maxlength="6" autocapitalize="characters" autocomplete="off" placeholder="Es. 4F7A2C" required></label><button class="btn big" type="submit">Entra nello spazio</button></form>' +
@@ -53,8 +64,9 @@
       h += '<h1 id="authttl">' + (su ? "Crea il tuo account" : "Cosa si cena") + '</h1><p class="muted">' + (su ? "Ognuna ha il suo account. Poi vi collegate allo stesso spazio di casa con un codice." : "Accedi per avere gli stessi dati su telefono e computer, e condividerli con chi cucina con te.") + '</p>' +
         '<form data-auth="' + (su ? "signup" : "login") + '" class="stack">' +
         '<label class="f">Email<input type="email" name="email" autocomplete="email" inputmode="email" autocapitalize="off" required></label>' +
-        '<label class="f">Password' + (su ? " (almeno 6 caratteri)" : "") + '<input type="password" name="password" minlength="6" autocomplete="' + (su ? "new-password" : "current-password") + '" required></label>' +
+        '<label class="f">Password' + (su ? " (almeno 8 caratteri)" : "") + '<input type="password" name="password" minlength="' + (su ? 8 : 6) + '" autocomplete="' + (su ? "new-password" : "current-password") + '" required></label>' +
         '<button class="btn p big" type="submit">' + (su ? "Crea account" : "Entra") + '</button></form>' +
+        (su ? '<p class="small muted">Creando l\'account accetti la <a href="privacy.html" target="_blank" rel="noopener">privacy</a>: i tuoi dati servono solo a far funzionare l\'app e puoi cancellarli quando vuoi.</p>' : '<button type="button" class="btn g small" data-auth="toreset">Password dimenticata?</button>') +
         '<button type="button" class="btn g" data-auth="' + (su ? "tologin" : "tosignup") + '">' + (su ? "Hai già un account? Entra" : "Non hai un account? Creane uno") + '</button>' +
         '<button type="button" class="btn g small" data-auth="local">Usa senza account, solo su questo dispositivo</button>';
     }
@@ -82,10 +94,21 @@
         if (r.data.session) { user = r.data.user; return afterLogin() }
         showAuth("login", "Ti ho mandato una mail: apri il link per confermare l'indirizzo, poi torna qui ed entra con email e password.");
       }).catch(function (x) { say(errText(x)) }).then(done);
+    } else if (k === "reset") {
+      say("Mando il link...");
+      sb.auth.resetPasswordForEmail(String(fd.get("email")).trim(), { redirectTo: location.origin + location.pathname }).then(function (r) {
+        if (r.error) throw r.error;
+        showAuth("login", "Se l'email ha un account, ti è arrivato un link: aprilo da questo telefono per scegliere la nuova password.");
+      }).catch(function (x) { say(errText(x)) }).then(done);
+    } else if (k === "newpass") {
+      say("Salvo la password...");
+      sb.auth.updateUser({ password: String(fd.get("password")) }).then(function (r) {
+        if (r.error) throw r.error; user = r.data.user; api.toast("Password cambiata."); return afterLogin();
+      }).catch(function (x) { say(errText(x)) }).then(done);
     } else if (k === "join") {
       say("Cerco lo spazio...");
       sb.rpc("join_household", { code: String(fd.get("code") || "") }).then(function (r) {
-        if (r.error) throw r.error; return useHome(r.data, true);
+        if (r.error) throw r.error; var d = Array.isArray(r.data) ? r.data[0] : r.data; if (!d || !d.id) throw new Error("Codice non trovato"); return useHome(r.data, true);
       }).catch(function (x) { say(errText(x)) }).then(done);
     }
   }
@@ -94,6 +117,7 @@
     var k = b.dataset.auth;
     if (k === "tosignup") showAuth("signup");
     else if (k === "tologin") showAuth("login");
+    else if (k === "toreset") showAuth("reset");
     else if (k === "local") { var m = meta(); m.local = true; setMeta(m); hideAuth(); api.status("local") }
     else if (k === "logout") logout();
     else if (k === "create") {
@@ -281,12 +305,33 @@
     sb.auth.signOut().then(done, done);
   }
 
+  /* Cancellare l'account (richiesto dall'App Store): foto personali, poi dati online e account; infine i dati su questo telefono. */
+  function listAll(dir) {
+    return sb.storage.from(BUCKET).list(dir, { limit: 1000 }).then(function (r) { if (r.error) throw r.error; return (r.data || []).map(function (f) { return dir + "/" + f.name }) });
+  }
+  function deleteAccount() {
+    if (!user) return Promise.reject(new Error("Serve l'accesso"));
+    var mine = hid ? listAll(hid + "/" + user.id).then(function (paths) {
+      var batches = []; for (var i = 0; i < paths.length; i += 100) batches.push(paths.slice(i, i + 100));
+      return batches.reduce(function (p, b) { return p.then(function () { return sb.storage.from(BUCKET).remove(b) }) }, Promise.resolve());
+    }) : Promise.resolve();
+    return mine.then(function () { return sb.rpc("delete_my_account") }).then(function (r) {
+      if (r && r.error) throw r.error;
+      if (chan && sb.removeChannel) sb.removeChannel(chan); chan = null;
+      return sb.auth.signOut({ scope: "local" }).catch(function () {});
+    }).then(function () {
+      try { Object.keys(localStorage).filter(function (k) { return k.indexOf("cosasicena") === 0 }).forEach(function (k) { localStorage.removeItem(k) }) } catch (e) {}
+      hid = null; user = null;
+    });
+  }
+
   /* ---------- per l'app ---------- */
   window.CSCSync = {
     configured: function () { return !!(window.CSC_FAKE_SUPABASE || (C.url && C.key && window.supabase && window.supabase.createClient)) },
     start: function (a) {
       api = a;
       sb = window.CSC_FAKE_SUPABASE || window.supabase.createClient(C.url, C.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: "cosasicena.auth" } });
+      if (sb.auth.onAuthStateChange) sb.auth.onAuthStateChange(function (ev, ses) { if (ev === "PASSWORD_RECOVERY") { user = ses && ses.user; setTimeout(function () { showAuth("newpass") }, 0) } });
       var a1 = $("#auth"); if (a1) { a1.addEventListener("submit", onAuthSubmit); a1.addEventListener("click", onAuthClick) }
       window.addEventListener("online", function () { if (hid) { api.status("cloud"); refresh() } });
       window.addEventListener("offline", function () { if (hid) api.status("offline") });
@@ -305,6 +350,7 @@
     active: function () { return !!hid },
     showLogin: function () { var m = meta(); delete m.local; setMeta(m); if (user) afterLogin().catch(function (x) { api.toast(errText(x)) }); else showAuth("login") },
     logout: logout,
+    deleteAccount: deleteAccount,
     info: function () { var m = meta(); return { hid: hid, uid: (user && user.id) || m.uid || "", name: myName || m.name || "", linked: !!hid, email: (user && user.email) || m.email || "", code: code, local: !!m.local, aside: aside() } },
     /* Il nome con cui l'altra persona vede le tue ricette ("di Agnese"). */
     setName: function (n) { myName = String(n || "").trim().slice(0, 30); var m = meta(); m.name = myName; setMeta(m); changed() },

@@ -3,15 +3,22 @@
 // mettono nella pagina (schema.org, JSON-LD). Se mancano, risponde con il testo della pagina: l'app prova a leggerlo da sola.
 // Solo per chi ha fatto l'accesso (Supabase controlla il token prima di chiamare questa funzione).
 
+// Solo l'app può chiamarla dal browser: il sito su GitHub Pages, l'app iPhone (Capacitor) e le prove in locale.
+const ORIGINS = ["https://neneee12.github.io", "capacitor://localhost", "http://localhost", "https://localhost"];
+function corsFor(req: Request) {
+  const o = req.headers.get("origin") || "";
+  const ok = ORIGINS.some((x) => o === x || o.startsWith(x + ":"));
+  return { ...CORS, "Access-Control-Allow-Origin": ok ? o : ORIGINS[0], "Vary": "Origin" };
+}
 const CORS = {
-  "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 const MAX = 3_000_000;
+let HEAD: Record<string, string> = CORS;
 
 function reply(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+  return new Response(JSON.stringify(body), { status, headers: { ...HEAD, "Content-Type": "application/json" } });
 }
 
 // Niente indirizzi interni: solo siti pubblici su http o https.
@@ -19,8 +26,55 @@ function allowed(u: URL) {
   if (u.protocol !== "https:" && u.protocol !== "http:") return false;
   const h = u.hostname.toLowerCase();
   if (h === "localhost" || h.endsWith(".local") || h.endsWith(".internal") || !h.includes(".")) return false;
-  if (/^\d+\.\d+\.\d+\.\d+$/.test(h) || h.includes(":")) return false;
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(h) || h.includes(":") || h.includes("[")) return false;
+  if (u.username || u.password) return false;
+  if (u.port && u.port !== "80" && u.port !== "443") return false;
   return true;
+}
+
+// Un nome come "127.0.0.1.nip.io" sembra pubblico ma porta dentro: si controlla anche l'indirizzo vero.
+function privateIp(ip: string): boolean {
+  if (ip.includes(":")) {
+    const x = ip.toLowerCase();
+    if (x === "::1" || x === "::" || x.startsWith("fc") || x.startsWith("fd") || x.startsWith("fe80")) return true;
+    const m = /::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(x); return m ? privateIp(m[1]) : false;
+  }
+  const [a, b] = ip.split(".").map(Number);
+  return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || (a === 198 && (b === 18 || b === 19));
+}
+async function publicHost(h: string) {
+  if (typeof Deno.resolveDns !== "function") return true;
+  const all: string[] = [];
+  for (const t of ["A", "AAAA"] as const) { try { all.push(...await Deno.resolveDns(h, t)) } catch { /* nessun record di questo tipo */ } }
+  // Se un indirizzo è interno si blocca; se la ricerca non trova nulla decide fetch (un nome inesistente fallisce lì).
+  return !all.some(privateIp);
+}
+
+// Segue i reindirizzamenti a mano (al massimo 5), controllando ogni indirizzo; legge al massimo MAX byte.
+async function fetchPage(start: URL) {
+  let url = start;
+  for (let hop = 0; hop < 6; hop++) {
+    if (!allowed(url) || !(await publicHost(url.hostname))) throw new Error("blocked");
+    const res = await fetch(url, {
+      redirect: "manual",
+      signal: AbortSignal.timeout(10_000),
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; CosaSiCena/1.0)", "Accept": "text/html,application/xhtml+xml", "Accept-Language": "it-IT,it;q=0.9" },
+    });
+    if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
+      await res.body?.cancel(); url = new URL(res.headers.get("location")!, url); continue;
+    }
+    if (!res.ok) { await res.body?.cancel(); return { status: res.status, url, html: "" } }
+    const type = res.headers.get("content-type") || "";
+    if (type && !/html|xml|text\/plain/i.test(type)) { await res.body?.cancel(); throw new Error("blocked") }
+    const reader = res.body!.getReader(); const parts: Uint8Array[] = []; let got = 0;
+    while (got < MAX) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length }
+    await reader.cancel().catch(() => {});
+    const buf = new Uint8Array(Math.min(got, MAX)); let o = 0;
+    for (const p of parts) { const n = Math.min(p.length, buf.length - o); buf.set(p.subarray(0, n), o); o += n; if (o >= buf.length) break }
+    return { status: 200, url, html: new TextDecoder().decode(buf) };
+  }
+  throw new Error("blocked");
 }
 
 function text(x: unknown): string {
@@ -67,24 +121,20 @@ function findRecipe(node: unknown): Record<string, unknown> | null {
 }
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  HEAD = corsFor(req);
+  if (req.method === "OPTIONS") return new Response("ok", { headers: HEAD });
   if (req.method !== "POST") return reply({ error: "Usa POST" }, 405);
   let url: URL;
-  try { url = new URL(String((await req.json()).url || "").trim()) } catch { return reply({ error: "Link non valido" }, 400) }
+  try { const u = String((await req.json()).url || "").trim(); if (u.length > 2000) throw 0; url = new URL(u) } catch { return reply({ error: "Link non valido" }, 400) }
   if (!allowed(url)) return reply({ error: "Link non valido" }, 400);
 
   let html = "";
   try {
-    const res = await fetch(url, {
-      redirect: "follow",
-      signal: AbortSignal.timeout(10_000),
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; CosaSiCena/1.0)", "Accept": "text/html,application/xhtml+xml", "Accept-Language": "it-IT,it;q=0.9" },
-    });
-    if (!res.ok) return reply({ error: "Il sito ha risposto " + res.status }, 502);
-    if (!allowed(new URL(res.url))) return reply({ error: "Link non valido" }, 400);
-    const buf = new Uint8Array(await res.arrayBuffer());
-    html = new TextDecoder().decode(buf.slice(0, MAX));
-  } catch {
+    const page = await fetchPage(url);
+    if (page.status !== 200) return reply({ error: "Il sito ha risposto " + page.status }, 502);
+    html = page.html; url = page.url;
+  } catch (e) {
+    if (e instanceof Error && e.message === "blocked") return reply({ error: "Link non valido" }, 400);
     return reply({ error: "Non riesco ad aprire il sito" }, 502);
   }
 

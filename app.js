@@ -82,8 +82,19 @@ R("aglioolio","Spaghetti aglio, olio e peperoncino",15,"pasta",["veg"],[["spaghe
 var BASE_N=RECIPES.length,RMAP={};
 /* Le ricette delle altre persone di casa: si vedono e si usano nel menù, ma le modifica solo chi le ha scritte. */
 var OTHERS=[];
-function syncCustom(list){RECIPES.length=BASE_N;var mine={};(list||[]).forEach(function(r){RECIPES.push(r);mine[r.id]=1});
-  OTHERS.forEach(function(o){(o.custom||[]).forEach(function(r){if(!r||!r.id||mine[r.id]||!Array.isArray(r.ings)||!Array.isArray(r.steps))return;mine[r.id]=1;var x=clone(r);x.custom=false;x.ro=true;x.owner=o.name||"l'altra persona";x.ouid=o.uid;RECIPES.push(x)})});
+/* Sicurezza: le ricette che arrivano da fuori (database, altra persona, backup) vengono rimesse in forma: solo testi e numeri dei tipi attesi. */
+var RBASES=["pasta","riso","zuppa","uova","altro","out","free"];
+function txt(v,n){return typeof v==="string"?v.slice(0,n||200):typeof v==="number"&&isFinite(v)?String(v):""}
+function nmb(v,lo,hi,d){var n=Number(v);return isFinite(n)?Math.max(lo,Math.min(hi,n)):d}
+function cleanRecipe(r){if(!r||typeof r!=="object"||!Array.isArray(r.ings)||!Array.isArray(r.steps))return null;
+  var id=txt(r.id,40);if(!/^[\w-]+$/.test(id))return null;
+  r.id=id;r.name=txt(r.name,120)||"Ricetta";r.t=Math.round(nmb(r.t,1,600,30));r.base=RBASES.indexOf(r.base)>-1?r.base:"altro";
+  r.tags=(Array.isArray(r.tags)?r.tags:[]).filter(function(t){return typeof t==="string"&&TAGL[t]});
+  r.ings=r.ings.slice(0,80).filter(function(g){return g&&typeof g==="object"}).map(function(g){var a=AISLES[g.a]?g.a:"X";return{n:txt(g.n,80),q:nmb(g.q,0,1e5,0),u:txt(g.u,12),a:a,p:nmb(g.p,0,1e4,.8),f:a==="V"||a==="C"}}).filter(function(g){return g.n});
+  r.steps=r.steps.slice(0,60).filter(function(x){return x&&typeof x==="object"}).map(function(x){var o={x:txt(x.x,600)};var m=nmb(x.m,0,600,0);if(m)o.m=Math.round(m);return o}).filter(function(x){return x.x});
+  return r}
+function syncCustom(list){RECIPES.length=BASE_N;var mine={};(list||[]).forEach(function(r){if(!cleanRecipe(r))return;RECIPES.push(r);mine[r.id]=1});
+  OTHERS.forEach(function(o){o.name=txt(o.name,40);(o.custom||[]).forEach(function(r){if(!r||!r.id||mine[r.id]||!cleanRecipe(r))return;mine[r.id]=1;var x=clone(r);x.custom=false;x.ro=true;x.owner=o.name||"l'altra persona";x.ouid=o.uid;RECIPES.push(x)})});
   Object.keys(RMAP).forEach(function(k){delete RMAP[k]});RECIPES.forEach(function(r){RMAP[r.id]=r})}
 function setOthers(list){var j=JSON.stringify(list||[]);if(j===JSON.stringify(OTHERS))return;OTHERS=JSON.parse(j);syncCustom(state?state.custom:[]);if(state){photoPrune();renderAll()}}
 syncCustom([]);
@@ -268,6 +279,7 @@ function normalize(s){
   var d=defaults();s=s||{};
   s.prefs=Object.assign(d.prefs,s.prefs||{});s.budget=Object.assign(d.budget,s.budget||{});
   s.dinnerTime=s.dinnerTime||d.dinnerTime;s.log=s.log||[];s.cooked=s.cooked||{};s.custom=s.custom||[];syncCustom(s.custom);s.updatedAt=s.updatedAt||0;s.lunchTime=s.lunchTime||"13:00";s.memories=s.memories||{};s.rmeta=s.rmeta&&typeof s.rmeta==="object"?s.rmeta:{};s.cols=Array.isArray(s.cols)?s.cols:[];s.fridge=Array.isArray(s.fridge)?s.fridge:[];s.photos=s.photos&&typeof s.photos==="object"?s.photos:{};s.prices=s.prices||{};
+  cleanState(s);
   var ws=weekStartFor(new Date());
   var prev=(s.week&&s.week.prefs)||s.prefs;
   if(!s.week||s.week.start!==ws){s.week=freshWeek(ws);s.week.prefs=clone(prev);state=s;gen();s.updatedAt=Date.now()}
@@ -275,6 +287,19 @@ function normalize(s){
   s.week.prefs=Object.assign({no:[],yes:[],meat:1},s.week.prefs);
   if(!Array.isArray(s.week.lunchPlan)||s.week.lunchPlan.length!==5)s.week.lunchPlan=[0,1,2,3,4].map(function(){return{mode:"free",rid:null,energy:"s"}});
   if(!Array.isArray(s.week.breakfasts)||s.week.breakfasts.length!==5)s.week.breakfasts=[0,1,2,3,4].map(function(){return{o:"std",t:"",m:false}});
+  return s}
+/* Sicurezza: i dati che arrivano dal database o da un backup tornano nei tipi giusti prima di essere mostrati. */
+function cleanState(s){
+  ["buoni","own"].forEach(function(k){s.budget[k]=nmb(s.budget[k],0,1e5,k==="own"?100:40)});
+  if(!/^\d{1,2}:\d{2}$/.test(String(s.dinnerTime)))s.dinnerTime="20:30";if(!/^\d{1,2}:\d{2}$/.test(String(s.lunchTime)))s.lunchTime="13:00";
+  Object.keys(s.rmeta).forEach(function(k){var m=s.rmeta[k];if(!m||typeof m!=="object"){delete s.rmeta[k];return}
+    if(m.st!=null&&!STL[m.st])delete m.st;["tg","at"].forEach(function(f){if(m[f]!=null)m[f]=Array.isArray(m[f])?m[f].filter(function(x){return typeof x==="string"}).map(function(x){return x.slice(0,40)}):[]});
+    ["cu","fo","note"].forEach(function(f){if(m[f]!=null)m[f]=txt(m[f],f==="note"?2000:500)});if(m.pz!=null)m.pz=nmb(m.pz,1,50,2)});
+  Object.keys(s.memories).forEach(function(k){var m=s.memories[k];if(!m||typeof m!=="object"){delete s.memories[k];return}
+    if(m.star!=null)m.star=Math.round(nmb(m.star,0,5,0));if(m.note!=null)m.note=txt(m.note,2000)});
+  s.log=Array.isArray(s.log)?s.log.filter(function(e){return e&&typeof e==="object"&&typeof e.date==="string"}):[];
+  s.log.forEach(function(e){["total","buoni","own"].forEach(function(k){e[k]=nmb(e[k],0,1e5,0)})});
+  if(s.week&&Array.isArray(s.week.extras))s.week.extras.forEach(function(e){e.price=nmb(e.price,0,1e4,0)});
   return s}
 function loadLocal(){try{var r=localStorage.getItem(LS);if(r)return JSON.parse(r)}catch(e){}return null}
 function saveLocal(){try{localStorage.setItem(LS,JSON.stringify(state))}catch(e){}}
@@ -297,10 +322,11 @@ function initDb(){if(!(window.CSCSync&&CSCSync.configured())){setSync("local");r
     others:setOthers,
     mergeShared:mergeShared,
     status:function(x){setSync(x);if(x==="cloud"){photoMigrate();photoPush()}},toast:toast,render:function(){if(tab==="tu")renderMain()}})}
+var delAsk=false;
 function viewAccount(){
   if(!(window.CSCSync&&CSCSync.configured()))return"";
   var i=CSCSync.info(),h='<section class="card stack"><h2 style="margin:0">Account e condivisione</h2>';
-  if(i.linked)h+='<p class="small muted" style="margin:0">Sei dentro come <b>'+esc(i.email)+'</b>. Menù, spesa e frigo sono condivisi con chi è nello stesso spazio di casa. Le tue ricette, i voti, le raccolte e le foto sono tuoi: gli altri li vedono e usano le ricette nel menù, ma non possono modificarli.</p><form data-form="accname" class="row"><label class="f" style="flex:1;min-width:150px">Il tuo nome, come lo vedono gli altri<input type="text" name="n" maxlength="30" value="'+esc(i.name)+'"></label><button class="btn sm" type="submit">Salva</button></form>'+(i.code?'<div class="row"><span class="small muted">Codice da dare all\'altra persona:</span><span class="pill tk code">'+esc(i.code)+'</span></div>':"")+'<div class="row"><button class="btn sm g" data-act="acc-logout">Esci</button></div>';
+  if(i.linked)h+='<p class="small muted" style="margin:0">Sei dentro come <b>'+esc(i.email)+'</b>. Menù, spesa e frigo sono condivisi con chi è nello stesso spazio di casa. Le tue ricette, i voti, le raccolte e le foto sono tuoi: gli altri li vedono e usano le ricette nel menù, ma non possono modificarli.</p><form data-form="accname" class="row"><label class="f" style="flex:1;min-width:150px">Il tuo nome, come lo vedono gli altri<input type="text" name="n" maxlength="30" value="'+esc(i.name)+'"></label><button class="btn sm" type="submit">Salva</button></form>'+(i.code?'<div class="row"><span class="small muted">Codice da dare all\'altra persona:</span><span class="pill tk code">'+esc(i.code)+'</span></div>':"")+'<div class="row"><button class="btn sm g" data-act="acc-logout">Esci</button><button class="btn sm g" data-act="acc-del">Cancella account</button></div>'+(delAsk?'<div class="card warnbox stack" role="alert"><p class="small" style="margin:0"><b>Vuoi cancellare l\'account?</b> Spariscono per sempre le tue ricette, i voti, le raccolte e le foto online, e i dati su questo telefono. Se sei l\'ultima persona dello spazio di casa, sparisce anche quello. Se vuoi tenerli, prima scarica il backup qui sotto.</p><div class="row"><button class="btn sm warn" data-act="acc-del-ok">Sì, cancella tutto</button><button class="btn sm" data-act="acc-del-no">No, tienilo</button></div></div>':"");
   else h+='<p class="small muted" style="margin:0">Ora i dati sono solo su questo dispositivo. Accedi per averli anche sugli altri e condividerli.</p><div class="row"><button class="btn sm p" data-act="acc-login">Accedi o crea account</button></div>';
   return h+'</section>'}
 function viewAside(){
@@ -1275,6 +1301,9 @@ document.addEventListener("click",function(e){
     case"bkcopy":var tx=bkJson(),bx=$("#bk");if(bx){bx.value=tx}var okc=function(){toast("Backup copiato: incollalo in una nota o in un messaggio a te stessa.")},nok=function(){if(bx){bx.focus();bx.select()}toast("Il testo è nella casella: selezionalo e copialo a mano.")};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(tx).then(okc).catch(nok)}else nok();break;
     case"acc-login":CSCSync.showLogin();break;
     case"acc-logout":CSCSync.logout();break;
+    case"acc-del":delAsk=true;renderMain();break;
+    case"acc-del-no":delAsk=false;renderMain();break;
+    case"acc-del-ok":delAsk=false;toast("Cancello l'account...");CSCSync.deleteAccount().then(function(){try{history.replaceState(null,"",location.pathname)}catch(e){}location.reload()},function(x){toast("Non sono riuscita a cancellare: "+((x&&x.message)||"riprova con la rete"))});break;
     case"aside-restore":var as=CSCSync.aside();if(as&&as.state){var cur=clone(state);state=normalize(clone(as.state));CSCSync.putAside(cur,"versione sostituita dalla copia messa da parte");touch();renderMain();toast("Ho rimesso la copia messa da parte. Quella di prima ora è la nuova copia messa da parte.")}break;
     case"aside-drop":CSCSync.dropAside();renderMain();toast("Copia messa da parte eliminata.");break;
     case"wipe":if(!wipeAsk){wipeAsk=true;renderMain();toast("Premi di nuovo per cancellare tutto. Non si può annullare.");setTimeout(function(){if(wipeAsk){wipeAsk=false;if(tab==="tu")renderMain()}},7000)}else wipeAll();break;
@@ -1360,4 +1389,6 @@ if(HASHES.indexOf(h0)>-1)goHash(h0);
 renderAll();
 initDb();
 if(!openFromHash())routeFromLink();
+/* Installazione offline: registra il service worker (solo su https o localhost). */
+if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost")){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})}
 })();

@@ -93,7 +93,7 @@ const FAKESR = `Object.defineProperty(window,"webkitSpeechRecognition",{configur
   // testo condiviso da Instagram (?text=)
   const cap = 'Pasta al limone\nIngredienti:\n160 g spaghetti\n1 limone\n30 g burro\nPreparazione:\nCuoci la pasta.\nManteca con burro e limone.';
   await p.goto(base.replace('index.html', 'index.html?text=' + encodeURIComponent(cap)));
-  await p.waitForSelector('form[data-form="recipe"]');
+  await p.waitForSelector('form[data-form="recipe"]'); await p.waitForFunction(() => document.querySelector('form[data-form="recipe"]').n.value, null, { timeout: 3000 }).catch(() => {});
   ok(await p.$eval('form[data-form="recipe"]', f => f.n.value) === 'Pasta al limone', 'testo condiviso (?text=) diventa una ricetta compilata');
   ok(await p.evaluate(() => location.search) === '', 'e l\'indirizzo torna pulito');
   await p.click('.sheet [data-act="closeov"]');
