@@ -1,0 +1,18 @@
+{
+  "appId": "com.neneee12.cosasicena",
+  "appName": "Cosa si cena",
+  "webDir": "www",
+  "backgroundColor": "#231e33",
+  "android": {
+    "backgroundColor": "#231e33",
+    "allowMixedContent": false,
+    "captureInput": false,
+    "webContentsDebuggingEnabled": false
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_cena",
+      "iconColor": "#74d3bd"
+    }
+  }
+}
