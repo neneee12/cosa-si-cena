@@ -31,6 +31,7 @@
     if (/password.*(6|characters|short)/i.test(m)) return "La password deve avere almeno 6 caratteri.";
     if (/codice non trovato/i.test(m)) return "Codice non trovato: controlla le 6 lettere e numeri.";
     if (/signups? not allowed|signup.*disabled/i.test(m)) return "Le iscrizioni sono chiuse: chiedi a chi ha creato l'app di riaprirle.";
+    if (/token.*(expired|invalid)|otp.*(expired|invalid)|invalid.*(token|otp)|expired/i.test(m)) return "Codice sbagliato o scaduto: controlla l'ultima mail arrivata, oppure tocca “Rimanda il codice”.";
     if (/troppi tentativi/i.test(m)) return "Troppi codici sbagliati: per sicurezza riprova tra un'ora.";
     if (/password.*(8|weak|debole)|weak password/i.test(m)) return "Password troppo semplice: usa almeno 8 caratteri, meglio con lettere e numeri.";
     if (/same.*password|different from the old/i.test(m)) return "La nuova password deve essere diversa da quella di prima.";
@@ -47,9 +48,17 @@
     var h = '<div class="auth" role="dialog" aria-modal="true" aria-labelledby="authttl"><div class="in">' +
       '<div class="logo img" aria-hidden="true"><img src="icons/logo.svg" alt=""></div>';
     if (mode === "reset") {
-      h += '<h1 id="authttl">Password dimenticata</h1><p class="muted">Scrivi la tua email: ti mando un link per sceglierne una nuova.</p>' +
-        '<form data-auth="reset" class="stack"><label class="f">Email<input type="email" name="email" autocomplete="email" inputmode="email" autocapitalize="off" required></label>' +
-        '<button class="btn p big" type="submit">Mandami il link</button></form><button type="button" class="btn g" data-auth="tologin">Torna all\'accesso</button>';
+      h += '<h1 id="authttl">Password dimenticata</h1><p class="muted">Scrivi la tua email: ti mando un codice per sceglierne una nuova.</p>' +
+        '<form data-auth="reset" class="stack"><label class="f">Email<input type="email" name="email" autocomplete="email" inputmode="email" autocapitalize="off" value="' + esc(resetEmail) + '" required></label>' +
+        '<button class="btn p big" type="submit">Mandami il codice</button></form>' +
+        (resetEmail ? '<button type="button" class="btn g" data-auth="tocode">Ho già il codice</button>' : '') +
+        '<button type="button" class="btn g" data-auth="tologin">Torna all\'accesso</button>';
+    } else if (mode === "code") {
+      h += '<h1 id="authttl">Scrivi il codice</h1><p class="muted">Ti ho mandato una mail a <b>' + esc(resetEmail) + '</b> con un codice di poche cifre. Scrivilo qui e scegli la nuova password. Se non arriva, guarda nella posta indesiderata.</p>' +
+        '<form data-auth="code" class="stack"><label class="f">Codice dalla mail<input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,12}" maxlength="12" placeholder="123456" required></label>' +
+        '<label class="f">Nuova password (almeno 8 caratteri)<input type="password" name="password" minlength="8" autocomplete="new-password" required></label>' +
+        '<button class="btn p big" type="submit">Cambia password ed entra</button></form>' +
+        '<button type="button" class="btn g" data-auth="resend">Rimanda il codice</button><button type="button" class="btn g" data-auth="tologin">Torna all\'accesso</button>';
     } else if (mode === "newpass") {
       h += '<h1 id="authttl">Nuova password</h1><p class="muted">Scegli la nuova password per entrare.</p>' +
         '<form data-auth="newpass" class="stack"><label class="f">Nuova password (almeno 8 caratteri)<input type="password" name="password" minlength="8" autocomplete="new-password" required></label>' +
@@ -78,6 +87,10 @@
   function say(t) { msg = t; var p = $("#authmsg"); if (p) p.textContent = t }
   function busyBtn(on) { document.querySelectorAll("#auth button").forEach(function (b) { b.disabled = on }) }
 
+  var resetEmail = "";
+  function sendReset() {
+    return sb.auth.resetPasswordForEmail(resetEmail, { redirectTo: location.origin + location.pathname }).then(function (r) { if (r && r.error) throw r.error });
+  }
   function onAuthSubmit(e) {
     var f = e.target.closest("[data-auth]"); if (!f) return; e.preventDefault();
     var k = f.dataset.auth, fd = new FormData(f);
@@ -96,10 +109,16 @@
         showAuth("login", "Ti ho mandato una mail: apri il link per confermare l'indirizzo, poi torna qui ed entra con email e password.");
       }).catch(function (x) { say(errText(x)) }).then(done);
     } else if (k === "reset") {
-      say("Mando il link...");
-      sb.auth.resetPasswordForEmail(String(fd.get("email")).trim(), { redirectTo: location.origin + location.pathname }).then(function (r) {
+      say("Mando il codice...");
+      resetEmail = String(fd.get("email")).trim();
+      sendReset().then(function () { showAuth("code") }).catch(function (x) { say(errText(x)) }).then(done);
+    } else if (k === "code") {
+      say("Controllo il codice...");
+      sb.auth.verifyOtp({ email: resetEmail, token: String(fd.get("code")).replace(/\s/g, ""), type: "recovery" }).then(function (r) {
         if (r.error) throw r.error;
-        showAuth("login", "Se l'email ha un account, ti è arrivato un link: aprilo da questo telefono per scegliere la nuova password.");
+        return sb.auth.updateUser({ password: String(fd.get("password")) });
+      }).then(function (r) {
+        if (r.error) throw r.error; user = r.data.user; resetEmail = ""; api.toast("Password cambiata."); return afterLogin();
       }).catch(function (x) { say(errText(x)) }).then(done);
     } else if (k === "newpass") {
       say("Salvo la password...");
@@ -119,6 +138,8 @@
     if (k === "tosignup") showAuth("signup");
     else if (k === "tologin") showAuth("login");
     else if (k === "toreset") showAuth("reset");
+    else if (k === "tocode") showAuth("code");
+    else if (k === "resend") { busyBtn(true); say("Rimando il codice..."); sendReset().then(function () { say("Fatto: guarda l'ultima mail arrivata.") }).catch(function (x) { say(errText(x)) }).then(function () { busyBtn(false) }) }
     else if (k === "local") { var m = meta(); m.local = true; setMeta(m); hideAuth(); api.status("local") }
     else if (k === "logout") logout();
     else if (k === "create") {

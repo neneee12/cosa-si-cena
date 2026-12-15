@@ -9,6 +9,10 @@ async function handle(req) {
     const u = { id: 'u' + (++db.n), email: req.email }; db.users[req.email] = { ...u, password: req.password }; return { data: { user: u, session: { user: u } } } }
   if (kind === 'login') { const u = db.users[req.email]; if (!u || u.password !== req.password) return { error: { message: 'Invalid login credentials' } };
     const v = { id: u.id, email: u.email }; return { data: { user: v, session: { user: v } } } }
+  if (kind === 'reset') { db.codes = db.codes || {}; if (db.users[req.email]) db.codes[req.email] = '482913'; return { data: {} } }
+  if (kind === 'verify') { const c = (db.codes || {})[req.email]; if (!c || c !== req.token) return { error: { message: 'Token has expired or is invalid' } };
+    delete db.codes[req.email]; const u = db.users[req.email], v = { id: u.id, email: u.email }; return { data: { user: v, session: { user: v } } } }
+  if (kind === 'newpass') { const u = Object.values(db.users).find(x => x.id === uid); if (!u) return { error: { message: 'not authenticated' } }; u.password = req.password; return { data: { user: { id: u.id, email: u.email } } } }
   if (!uid) return { error: { message: 'not authenticated' } };
   if (kind === 'rpc') {
     if (req.name === 'create_household') {
@@ -81,6 +85,9 @@ const FAKE = () => {
       getSession: () => Promise.resolve({ data: { session: ses() } }),
       signUp: o => call({ kind: 'signup', email: o.email, password: o.password }).then(r => { if (r.data) localStorage.setItem(S, JSON.stringify(r.data.session)); return r }),
       signInWithPassword: o => call({ kind: 'login', email: o.email, password: o.password }).then(r => { if (r.data) localStorage.setItem(S, JSON.stringify(r.data.session)); return r }),
+      resetPasswordForEmail: (email) => call({ kind: 'reset', email }),
+      verifyOtp: o => call({ kind: 'verify', email: o.email, token: o.token }).then(r => { if (r.data) localStorage.setItem(S, JSON.stringify(r.data.session)); return r }),
+      updateUser: o => call({ kind: 'newpass', password: o.password }),
       signOut: () => { localStorage.removeItem(S); return Promise.resolve({}) }
     },
     from: t => new Q(t),
