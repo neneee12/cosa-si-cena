@@ -415,7 +415,7 @@ function buildList(){
   w.breakfasts.forEach(function(b,j){var o=BFMAP[b.o];if(o&&o.ings.length)addIngs(o.ings,j+1)});
   var trips=[1,2].map(function(t){
     var items=Object.keys(map).map(function(k){return map[k]}).filter(function(o){return o.trip===t});
-    var ex=w.extras.filter(function(e){return e.trip===t}).map(function(e){return{key:"x"+e.id,n:e.name,a:"X",q:0,u:"",p:e.price,extra:e.id}});
+    var ex=w.extras.filter(function(e){return e.trip===t}).map(function(e){return{key:"x"+e.id,n:e.name,a:AISLES[e.a]?e.a:"X",q:0,u:"",p:e.price,extra:e.id}});
     items=items.concat(ex);
     items.forEach(function(o){if(!o.extra&&inFridge(o.n))o.fr=1});
     var sub=items.reduce(function(a,o){return a+(o.fr?0:o.p)},0);
@@ -528,9 +528,9 @@ var ICONS={
  ricette:'<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5zM4 19a2 2 0 0 1 2-2h13"/>',
  tu:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>'};
 var TABS=[["oggi","Oggi"],["settimana","Settimana"],["spesa","Spesa"],["ricette","Ricette"],["tu","Tu"]];
-var HASHES=["oggi","settimana","spesa","ricette","tu","gusti","livello"];
+var HASHES=["oggi","settimana","spesa","ricette","tu","gusti","livello","scorciatoie"];
 var tuSec="gusti",selDay=null,shopTrip=null,shopSec="lista",colSel="",colAsk=false;
-function goHash(h){if(h==="gusti"||h==="livello"){tab="tu";tuSec=h}else tab=h}
+function goHash(h){if(h==="gusti"||h==="livello"||h==="scorciatoie"){tab="tu";tuSec=h}else tab=h}
 /* disegni semplici per tipo di piatto, al posto delle foto */
 var BASEART={
  pasta:["y",'<path d="M8 6c0 4 8 4 8 8s-8 4-8 8M12 4c0 4 8 4 8 8M4 8c0 4 8 4 8 8" fill="none" stroke-width="2.2" stroke-linecap="round"/>'],
@@ -599,9 +599,11 @@ function viewToday(){
   var now=new Date(),wd=now.getDay(),w=state.week,h="";
   var tdi=wd<=4?wd:-1,sel=selDay!=null?selDay:(tdi>-1?tdi:(wd===6?0:-1));
   h+=dayStrip(sel);
-  if(wd>=5&&(selDay==null||wd===5&&sel<0))h+='<section class="card stack"><h2 style="margin:0">'+(wd===5?"Fine del piano":"Giorno di pianificazione")+'</h2><p class="muted" style="margin:0">'+(wd===5?"Il piano finisce dopo pranzo: cena e weekend sono liberi. Domani puoi preparare la settimana nuova.":"Il piano della settimana che parte domani è già pronto. Controllalo e fai la spesa grande.")+'</p><div class="row"><button class="btn p" data-act="tab" data-v="settimana">Vedi la settimana</button><button class="btn" data-act="tab" data-v="spesa">Lista della spesa</button></div></section>';
+  if(wd>=5&&(selDay==null||wd===5&&sel<0))h+='<section class="card stack"><h2 style="margin:0">'+(wd===5?"Fine del piano":"Giorno di pianificazione")+'</h2><p class="muted" style="margin:0">'+(wd===5?"Il piano finisce dopo pranzo: cena e weekend sono liberi. Domani puoi preparare la settimana nuova.":w.ok?"La settimana che parte domani è confermata. Manca solo la spesa grande.":"Il menù della settimana che parte domani è pronto. Guardalo, cambia quello che non ti va e conferma.")+'</p><div class="row">'+(wd===6?'<button class="btn p" data-act="plan">'+(w.ok?"Rivedi il menù":"Guarda e conferma")+'</button>':'<button class="btn p" data-act="tab" data-v="settimana">Vedi la settimana</button>')+'<button class="btn" data-act="tab" data-v="spesa">Lista della spesa</button></div></section>';
+  if(wd===0&&!w.ok&&selDay==null)h+='<section class="card stack"><div class="row sb"><h2 style="margin:0">Settimana nuova</h2><span class="pill mint">da confermare</span></div><p class="muted small" style="margin:0">Il menù è pronto: dagli un\'occhiata e conferma, così la spesa è giusta.</p><button class="btn p" data-act="plan">Guarda e conferma</button></section>';
   if(sel>-1&&sel===tdi)h+=remindHtml(sel);
   if(sel>-1)h+=dinnerHero(sel,sel===tdi);
+  if(sel>-1&&sel===tdi&&!state.cooked[iso(now)])h+='<button class="btn g" data-act="qsec" data-v="adesso">Non ti va? Vedi cosa puoi cucinare adesso</button>';
   var soon=fridgeSorted().filter(function(f){return expSoon(f,2)});
   if(soon.length)h+='<section class="card stack soon"><div class="row sb"><span class="lab">Dal frigo, da usare presto</span><button class="btn sm g" data-act="gofridge">Frigo</button></div><div class="row" style="gap:6px">'+soon.map(function(f){return'<span class="pill'+(expSoon(f,0)?" warn":" tk")+'">'+esc(cap1(f.n))+' · '+expLabel(f)+'</span>'}).join("")+'</div></section>';
   if(wd>=1&&wd<=5){
@@ -626,7 +628,7 @@ function viewWeek(){
   w.dinners.forEach(function(d){if(d.mode!=="cook")out++;else{var r=recipe(d.rid);if(r){cost+=rcost(r);if(isMP(r))meat++}}});
   h+='<section class="card stack"><div class="row sb"><span class="lab">Cene ≈ '+eur(cost)+' su '+eur(cap)+'</span><span class="pill'+(out>2?" warn":"")+'">Fuori '+out+' / 2</span></div><div class="bar mint"><i style="width:'+Math.min(100,cap?cost/cap*100:0)+'%"></i></div>'+
     '<div class="row"><span class="pill tk">Carne o pesce '+meat+'</span><span class="pill">Cene ≈ '+eur(cost)+'</span></div>'+(out>2?'<p class="small" style="margin:0;color:var(--warn)">Hai segnato più di 2 cene fuori.</p>':'')+
-    '<div class="row"><button class="btn p" data-act="gen">Proponi menù</button><button class="btn" data-act="clear">Svuota</button></div>'+
+    '<div class="row"><button class="btn p" data-act="plan">Anteprima e conferma</button><button class="btn" data-act="gen">Proponi menù</button><button class="btn" data-act="clear">Svuota</button></div>'+
     '<div class="row"><button class="btn sm" data-act="lgen">Proponi i pranzi da cucinare</button><button class="btn sm" data-act="bfroll">Proponi colazioni diverse</button></div>'+
     '<details class="small"><summary class="muted" style="cursor:pointer;min-height:36px">Come funzionano pranzi e colazioni</summary><p class="hint">Come per la cena: per ogni giorno puoi cucinare un piatto, andare fuori, ordinare o scrivere tu cosa mangi. Gli ingredienti dei piatti finiscono nella lista della spesa.</p><p class="hint" style="margin:0">Scegli una colazione diversa per ogni giorno, saltala o scrivi la tua. "Proponi" cambia solo quelle che non hai scelto tu.</p></details></section>';
   h+=seasonCard();
@@ -677,10 +679,10 @@ function viewShopList(){
     if(!T.items.length){h+='<p class="muted small" style="margin:0">Niente da comprare in questo giro.</p>'}
     else{
       h+='<div><div class="row sb"><span class="lab">'+nck+' di '+T.items.length+' presi</span>'+(people().length>1?'<span class="small muted">si aggiorna da solo sui vostri telefoni</span>':"")+'</div><div class="bar mint"><i style="width:'+(nck/T.items.length*100)+'%"></i></div></div>';
-      AORDER.forEach(function(a){
+      aisleOrder().forEach(function(a){
         var its=T.items.filter(function(o){return o.a===a});if(!its.length)return;
         its.sort(function(x,y){return(w.checked[x.key]?1:0)-(w.checked[y.key]?1:0)});
-        h+='<div><div class="ais">'+(a==="X"?"Colazione e altro":AISLES[a])+'</div><ul class="list">';
+        h+='<div><div class="ais">'+esc(aisleName(a))+'</div><ul class="list">';
         its.forEach(function(o){
           var ck=!!w.checked[o.key];
           h+='<li><label class="tgl'+(ck?" done":"")+' g"><input type="checkbox" data-chg="chk" data-k="'+esc(o.key)+'"'+(ck?" checked":"")+'><span class="nm">'+esc(cap1(o.n))+(o.q?' <span class="muted mono small">'+esc(fmtQ(o.q,o.u))+'</span>':"")+'</span></label>'+(ck&&typeof w.checked[o.key]==="string"&&w.checked[o.key]!==meId()&&whoName(w.checked[o.key])?'<span class="pill of who">'+esc(whoName(w.checked[o.key]))+'</span>':"")+'<span class="mono small muted">'+eur(o.p)+'</span>'+(o.extra?'<button class="btn sm g" data-act="rmextra" data-id="'+o.extra+'" aria-label="Togli '+esc(o.n)+'">Togli</button>':"")+'</li>'});
@@ -688,7 +690,7 @@ function viewShopList(){
     if(frs.length)h+='<div><div class="ais">Già nel frigo, non le compri</div><ul class="list">'+frs.map(function(o){return'<li><span class="g muted">'+esc(cap1(o.n))+(o.q?' <span class="mono small">'+esc(fmtQ(o.q,o.u))+'</span>':"")+'</span><span class="pill mint">in frigo</span></li>'}).join("")+'</ul></div>';
     h+='</section>'});
   var pr=priceRows(),nmod=pr.filter(function(x){return state.prices[x.n]>0}).length;
-  h+='<details class="card" id="plist"'+(priceOpen?" open":"")+'><summary style="cursor:pointer"><b>Listino prezzi</b> <span class="muted small">'+(nmod?nmod+" modificati":"scrivi i prezzi dei tuoi negozi")+'</span></summary><p class="hint" style="margin:8px 0">Il prezzo è per unità (al chilo, al litro o al pezzo). Lascia vuoto per usare la stima. Cambia i totali di ricette, spesa e settimana.</p><ul class="list">'+
+  h+=aisleEditor();h+='<details class="card" id="plist"'+(priceOpen?" open":"")+'><summary style="cursor:pointer"><b>Listino prezzi</b> <span class="muted small">'+(nmod?nmod+" modificati":"scrivi i prezzi dei tuoi negozi")+'</span></summary><p class="hint" style="margin:8px 0">Il prezzo è per unità (al chilo, al litro o al pezzo). Lascia vuoto per usare la stima. Cambia i totali di ricette, spesa e settimana.</p><ul class="list">'+
     pr.map(function(x){var cur=state.prices[x.n]>0?String(state.prices[x.n]).replace(".",","):"";
       return'<li><span class="g">'+esc(cap1(x.n))+' <span class="muted small">'+unitLab(x.u)+'</span></span><input type="text" class="n" inputmode="decimal" style="width:92px" value="'+esc(cur)+'" placeholder="'+x.d.toFixed(2).replace(".",",")+'" data-chg="price" data-n="'+esc(x.n)+'" aria-label="Prezzo '+esc(x.n)+'"></li>'}).join("")+'</ul>'+(nmod?'<button class="btn sm g" data-act="pricereset">Ripristina le stime</button>':"")+'</details>';
   h+='<section class="card"><h2>Aggiungi una voce</h2><form data-form="extra" class="stack"><div class="row"><label class="f" style="flex:1;min-width:150px">Cosa<input type="text" name="n" required></label><label class="f">Prezzo €<input type="text" name="p" inputmode="decimal" class="n" placeholder="0,00"></label></div><div class="row"><select name="t" style="width:auto"><option value="1">Spesa di domenica</option><option value="2">Spesa di mercoledì</option></select><button class="btn p" type="submit">Aggiungi</button></div></form></section>';
@@ -744,7 +746,7 @@ function viewTaste(){
 
 function renderTabs(){
   $("#tabs").innerHTML=TABS.map(function(t){return'<button type="button" data-act="tab" data-v="'+t[0]+'"'+(t[0]===tab?' aria-current="page"':"")+'><svg viewBox="0 0 24 24" aria-hidden="true">'+ICONS[t[0]]+'</svg>'+t[1]+'</button>'}).join("")}
-function viewTu(){return seg("tusec",[["gusti","Gusti e budget"],["livello","Livello e ricordi"]],tuSec).replace('class="seg"','class="seg wide"')+(tuSec==="gusti"?viewTaste():viewLevel())}
+function viewTu(){return seg("tusec",[["gusti","Gusti"],["livello","Livello"],["scorciatoie","Siri"]],tuSec).replace('class="seg"','class="seg wide"')+(tuSec==="gusti"?viewTaste():tuSec==="scorciatoie"?viewShortcuts():viewLevel())}
 function hchips(){var s=stats(),B=state.budget,left=Math.max(0,B.own-monthOwn());
   return'<button type="button" class="pill tk" data-act="tab" data-v="livello">Lv '+s.lvl+'</button><button type="button" class="pill mint" data-act="tab" data-v="livello">serie '+s.cur+'</button><button type="button" class="pill own" data-act="tab" data-v="spesa">'+Math.round(left)+' €</button>'}
 function renderMain(){
@@ -920,11 +922,15 @@ function renderOv(){
     h='<div class="row sb"><h2 style="margin:0">Dallo scontrino</h2><button class="btn sm" data-act="closeov">Annulla</button></div>'+(ov.items.length?'<p class="small muted" style="margin:0">Togli la spunta a quello che non va in frigo e correggi i nomi se serve.</p><ul class="list">'+ov.items.map(function(x,k){return'<li><input type="checkbox" class="rck" data-chg="rcon" data-i="'+k+'"'+(x.on?" checked":"")+' aria-label="Metti in frigo"><input type="text" value="'+esc(x.n)+'" data-chg="rcname" data-i="'+k+'" aria-label="Nome" style="flex:1;min-width:0"></li>'}).join("")+'</ul>'+
       '<label class="tgl"><input type="checkbox" data-chg="rcshop"'+(ov.shop?" checked":"")+'><span>Spunta anche queste cose nella lista della spesa</span></label><button class="btn p big" data-act="rcsave"'+(nsel?"":" disabled")+'>Metti nel frigo ('+nsel+')</button>':'<p class="muted" style="margin:0">Non ho trovato righe con un prodotto e un prezzo. Prova con una foto più vicina e dritta, con lo scontrino ben steso.</p>')+
       '<details><summary class="small muted" style="cursor:pointer;min-height:36px">Testo letto dalla foto</summary><pre class="ocr">'+esc(ov.raw)+'</pre></details>'}
+  else if(ov.type==="quick"){h=quickHtml()}
+  else if(ov.type==="now"){h=nowHtml()}
+  else if(ov.type==="tonight"){h=tonightHtml()}
+  else if(ov.type==="plan"){h=planHtml()}
   else if(ov.type==="ingr"){
     var r2=recipe(ov.rid);h='<div class="row sb"><h2 style="margin:0">Ingredienti</h2><button class="btn sm" data-act="closeov">Chiudi</button></div><p class="muted" style="margin:0">'+esc(r2.name)+', per 2</p>'+ingrHtml(r2)}
   else if(ov.type==="log"){
     h='<div class="row sb"><h2 style="margin:0">Registra una spesa</h2><button class="btn sm" data-act="closeov">Chiudi</button></div><form data-form="log" class="stack"><label class="f">Tipo<select name="k"><option value="spesa"'+(ov.kind==="spesa"?" selected":"")+'>Spesa al supermercato</option><option value="delivery"'+(ov.kind==="delivery"?" selected":"")+'>Delivery</option><option value="out"'+(ov.kind==="out"?" selected":"")+'>Cena fuori</option></select></label><label class="f">Nota (facoltativa)<input type="text" name="l" placeholder="es. Esselunga"></label><div class="row"><label class="f">Totale €<input type="text" class="n" name="t" inputmode="decimal" required></label><label class="f">Di cui buoni €<input type="text" class="n" name="b" inputmode="decimal" placeholder="0"></label></div><button class="btn p big" type="submit">Salva</button></form>'}
-  el.innerHTML='<div class="ov"'+(ov.type==="edit"||ov.type==="rate"||ov.type==="col"?"":' data-act="closeov" data-bd="1"')+'><div class="sheet" role="dialog" aria-modal="true">'+h+'</div></div>'}
+  el.innerHTML='<div class="ov"'+(ov.type==="edit"||ov.type==="rate"||ov.type==="col"||ov.type==="plan"?"":' data-act="closeov" data-bd="1"')+'><div class="sheet" role="dialog" aria-modal="true">'+h+'</div></div>'}
 function b64u(t){return btoa(unescape(encodeURIComponent(t))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}
 function unb64u(t){t=t.replace(/-/g,"+").replace(/_/g,"/");while(t.length%4)t+="=";return decodeURIComponent(escape(atob(t)))}
 function shareUrl(r){var base=location.origin+location.pathname;
@@ -1028,6 +1034,117 @@ setInterval(function(){
       else{document.querySelectorAll('[data-tm="'+k+'"]').forEach(function(e){e.textContent=mmss(l)});var rr=recipe(cm.rid),rg=document.querySelector('[data-ring="'+k+'"]');if(rg&&rr)rg.style.setProperty("--p",ringPct(t,rr.steps[k].m*60)+"%")}}});
   if(fin){beep();renderCM()}},500);
 
+/* ---------- Comodità: pulsante +, spesa a voce, cosa cucino adesso, piano con anteprima, scorciatoie ---------- */
+function quickAisle(n){n=String(n||"");if(/passata|pelati|polpa|pasta|riso|farina|olio|aceto|sale|zucchero|caffè|biscott|ceci|lenticch|fagioli|cereali|marmellat|tè\b|tisan/i.test(n))return"D";for(var i=0;i<AK.length;i++)if(AK[i][1].test(n))return AK[i][0];return"X"}
+function splitSay(t){
+  t=String(t||"").replace(/^\s*(ehi siri,?\s*)?(aggiungi(mi)?|metti|compra(re)?|prendi|ricordami di comprare|mi serve|mi servono|serve|servono)\s+(alla spesa|nella lista|in lista)?\s*/i,"").replace(/\s+(alla spesa|nella lista( della spesa)?|in lista)\s*$/i,"");
+  return t.split(/\s*(?:,|;|\n|\be poi\b|\bpoi\b|\banche\b|\be\b|\bed\b)\s*/i).map(function(x){return x.trim().replace(/[.!?]+$/,"").replace(/^(?:(?:il|lo|la|i|gli|le|un|uno|una|del|dello|della|dei|degli|delle)\s+|(?:l|un|dell)['’]\s*)/i,"")}).filter(function(x){return x.length>1}).slice(0,20)}
+function curTrip(){var wd=new Date().getDay();return(wd>=3&&wd<=5)?2:1}
+function addShop(t){var w=state.week,added=[];splitSay(t).forEach(function(n){var nl=n.toLowerCase();if(w.extras.some(function(e){return e.name.toLowerCase()===nl})||added.indexOf(nl)>-1)return;w.extras.push({id:uid(),name:cap1(n),price:0,trip:curTrip(),a:quickAisle(nl)});added.push(nl)});if(added.length)touch(true);return added}
+function addFridge(t){var added=[];splitSay(t).forEach(function(n){var nl=n.toLowerCase();if(state.fridge.some(function(f){return f.n===nl})||added.indexOf(nl)>-1)return;state.fridge.push({id:uid(),n:nl,q:"",exp:""});added.push(nl)});if(added.length)touch();return added}
+function aisleOrder(){var o=Array.isArray(state.aisles)?state.aisles.filter(function(a,i,arr){return AISLES[a]&&arr.indexOf(a)===i}):[];AORDER.forEach(function(a){if(o.indexOf(a)<0)o.push(a)});return o}
+function aisleName(a){return a==="X"?"Colazione e altro":AISLES[a]}
+var aislOpen=false;
+function aisleEditor(){var o=aisleOrder();
+  return'<details class="card" id="aisl"'+(aislOpen?" open":"")+'><summary style="cursor:pointer"><b>Ordine delle corsie</b> <span class="muted small">come nel tuo supermercato</span></summary><p class="hint" style="margin:8px 0">Metti i reparti nell\'ordine in cui li trovi entrando: la lista segue il tuo giro, così non torni indietro.</p><ul class="list">'+
+    o.map(function(a,i){return'<li><span class="g">'+(i+1)+'. '+esc(aisleName(a))+'</span><button class="btn sm g" data-act="aismv" data-v="'+a+'" data-d="-1" aria-label="Sposta su '+esc(aisleName(a))+'"'+(i?"":" disabled")+'>Su</button><button class="btn sm g" data-act="aismv" data-v="'+a+'" data-d="1" aria-label="Sposta giù '+esc(aisleName(a))+'"'+(i<o.length-1?"":" disabled")+'>Giù</button></li>'}).join("")+'</ul>'+(Array.isArray(state.aisles)&&state.aisles.length?'<button class="btn sm g" data-act="aisreset">Ordine normale</button>':"")+'</details>'}
+var MICSVG='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+function micBtn(id){return SR()?'<button type="button" class="btn mic" data-act="mic" data-v="'+id+'" aria-label="Detta" aria-pressed="false">'+MICSVG+'</button>':""}
+var drec=null;
+function micUi(on){document.querySelectorAll(".mic").forEach(function(b){b.classList.toggle("on",on);b.setAttribute("aria-pressed",String(on))})}
+function dictate(inp,done){var C=SR();
+  if(drec){try{drec.stop()}catch(e){}return}
+  if(!C||!inp){toast("Per dettare usa il microfono della tastiera.");if(inp)inp.focus();return}
+  try{var r0=new C();drec=r0;r0.lang="it-IT";r0.interimResults=true;r0.continuous=false;
+    r0.onresult=function(ev){var t="";for(var i=0;i<ev.results.length;i++)t+=ev.results[i][0].transcript;inp.value=t};
+    r0.onend=function(){if(drec===r0)drec=null;micUi(false);if(inp.value.trim())done(inp.value)};
+    r0.onerror=function(ev){if(ev&&(ev.error==="not-allowed"||ev.error==="service-not-allowed"))toast("Serve il permesso del microfono. Intanto puoi usare quello della tastiera.")};
+    r0.start();micUi(true)}catch(e){drec=null;micUi(false);toast("La dettatura non parte qui: usa il microfono della tastiera.")}}
+var QI={
+  spesa:'<path d="M5 7h14l-1.5 11a2 2 0 0 1-2 1.7H8.5a2 2 0 0 1-2-1.7L5 7zM9 7a3 3 0 0 1 6 0"/>',
+  frigo:'<rect x="6" y="3" width="12" height="18" rx="2.5"/><path d="M6 10h12M9 6v2M9 13v3"/>',
+  ricetta:'<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5zM4 19a2 2 0 0 1 2-2h13M12 7v6M9 10h6"/>',
+  adesso:'<path d="M3 11h14v3a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5zM17 12h4M8 4c-1 1.2 1 2.3 0 3.5M12 4c-1 1.2 1 2.3 0 3.5"/>'};
+function qbtn(k,l){return'<button type="button" class="qb'+(ov.sec===k?" on":"")+'" data-act="qsec" data-v="'+k+'" aria-pressed="'+(ov.sec===k)+'"><svg viewBox="0 0 24 24" aria-hidden="true">'+QI[k]+'</svg><span>'+l+'</span></button>'}
+function quickHtml(){var s=ov.sec||"",h='<div class="row sb"><h2 style="margin:0">Aggiungi al volo</h2><button class="btn sm" data-act="closeov">Chiudi</button></div><div class="qgrid">'+qbtn("spesa","Alla spesa")+qbtn("frigo","Al frigo")+qbtn("ricetta","Una ricetta")+qbtn("adesso","Cosa cucino adesso?")+'</div>';
+  if(s==="spesa")h+='<form data-form="qshop" class="stack"><label class="f" for="qsn">Cosa ti serve</label><div class="row nowrap"><input type="text" name="n" id="qsn" placeholder="es. latte, 2 limoni e pane" autocomplete="off" enterkeyhint="done" style="flex:1;min-width:0">'+micBtn("qsn")+'</div><button class="btn p" type="submit">Aggiungi alla spesa</button><p class="hint" style="margin:0">Anche più cose insieme, separate da virgole o da “e”.'+(SR()?" Col microfono le detti e si aggiungono da sole.":" Per dettare tocca il microfono della tastiera.")+'</p></form>';
+  if(s==="frigo")h+='<form data-form="qfridge" class="stack"><label class="f" for="qfn">Cosa hai messo in frigo</label><div class="row nowrap"><input type="text" name="n" id="qfn" placeholder="es. spinaci, mozzarella" autocomplete="off" enterkeyhint="done" style="flex:1;min-width:0">'+micBtn("qfn")+'</div><button class="btn p" type="submit">Metti nel frigo</button></form><div class="row"><button class="btn" style="flex:1" data-act="qphoto" data-v="frrcpt">Foto scontrino</button><button class="btn" style="flex:1" data-act="qphoto" data-v="frprod">Foto prodotto</button></div>';
+  if(ov.last)h+='<p class="small okline" role="status" style="margin:0">'+esc(ov.last)+'</p>';
+  return h}
+/* Cosa cucino adesso: tempo che hai, frigo, gusti, stagione, voti; niente piatti cucinati negli ultimi giorni. */
+function nowPicks(lim,skip){var td=todayD(),recent={};
+  Object.keys(state.cooked).forEach(function(k){if(dayDiff(k)>=-6){var c=state.cooked[k];if(c&&c.r)recent[c.r]=1}});
+  return RECIPES.filter(function(r){return r.t<=lim&&!bad(r)&&!isArch(r)&&skip.indexOf(r.id)<0}).map(function(r){var a=avgStar(r.id);
+    return{r:r,s:fridgeScore(r)*2+likes(r)+seasonW(r)+(rStat(r)==="pref"?1:0)+(a?(a.avg-3)*.5:0)-(recent[r.id]?3:0)+(td&&td.mode==="cook"&&td.rid===r.id?2.5:0)+Math.random()*.6}})
+    .sort(function(a,b){return b.s-a.s}).slice(0,3).map(function(x){return x.r})}
+function nowHtml(){var lim=ov.lim,picks=ov.picks,td=todayD(),wd=new Date().getDay();
+  var h='<div class="row sb"><h2 style="margin:0">Cosa cucino adesso?</h2><button class="btn sm" data-act="closeov">Chiudi</button></div><div><span class="lab">Quanto tempo hai</span>'+seg("nowlim",[[15,"15 min"],[25,"25 min"],[45,"45 min"],[999,"Con calma"]],lim)+'</div>';
+  if(!picks.length)return h+'<p class="muted" style="margin:0">Non trovo piatti in questo tempo con i vostri gusti. Prova con più tempo.</p>';
+  h+='<ul class="list nowl">'+picks.map(function(r){var fr=r.ings.filter(function(i){return inFridge(i.n)}).map(function(i){return i.n}),miss=r.ings.filter(function(i){return(i.f||i.a==="L")&&!inFridge(i.n)}).map(function(i){return i.n});
+    return'<li class="stack" style="align-items:stretch"><button type="button" class="rowbtn" data-act="recipe" data-rid="'+r.id+'">'+artOf(r,"sm")+'<span class="g"><span class="nm">'+esc(r.name)+'</span><span class="muted small">'+r.t+' min'+(td&&td.mode==="cook"&&td.rid===r.id?" · è già la cena di stasera":"")+'</span></span></button>'+
+      (fr.length?'<span class="small">Dal frigo: '+esc(fr.slice(0,5).join(", "))+'</span>':"")+(miss.length?'<span class="small muted">Da avere: '+esc(miss.slice(0,4).join(", "))+(miss.length>4?"…":"")+'</span>':"")+
+      '<div class="row"><button class="btn p sm" data-act="cook" data-rid="'+r.id+'">Cucina ora</button>'+(wd<=4&&!(td.mode==="cook"&&td.rid===r.id)?'<button class="btn sm" data-act="nowset" data-rid="'+r.id+'">Mettila stasera</button>':"")+'</div></li>'}).join("")+'</ul><button class="btn g" data-act="nowmore">Altre idee</button>';
+  return h}
+function openNow(){var hr=new Date().getHours(),p=state.dinnerTime.split(":").map(Number),left=(p[0]*60+p[1])-(hr*60+new Date().getMinutes());
+  var lim=left<=20?15:left<=40?25:45;ov={type:"now",lim:lim,skip:[]};ov.picks=nowPicks(lim,[]);renderOv()}
+/* Stasera: la risposta a “Cosa si cena stasera?” (da Siri o dal link #stasera). */
+function tonightHtml(){var td=todayD(),r=td&&td.mode==="cook"?recipe(td.rid):null,h='<div class="row sb"><span class="lab">Stasera</span><button class="btn sm" data-act="closeov">Chiudi</button></div>';
+  if(r)return h+'<div class="mini">'+artOf(r,"sm")+'<div class="t"><h2 style="margin:0">'+esc(r.name)+'</h2><span class="muted">'+r.t+' min · cena alle '+esc(state.dinnerTime)+(td.who&&whoName(td.who)?" · "+(td.who==="both"?"insieme":td.who===meId()?"cucini tu":"cucina "+esc(whoName(td.who))):"")+'</span></div></div><div><div class="lab">Inizia alle</div><div class="big-time">'+startTime(r)+'</div></div><div class="row"><button class="btn p" data-act="cook" data-rid="'+r.id+'">Cucina ora</button><button class="btn" data-act="ingr" data-rid="'+r.id+'">Ingredienti</button><button class="btn g" data-act="tswap">Cambia piatto</button></div>';
+  return h+'<h2 style="margin:0">'+(td&&td.mode!=="cook"?(td.mode==="out"?"Stasera si mangia fuori.":"Stasera si ordina."):"Stasera non c'è una cena in programma.")+'</h2><button class="btn p" data-act="qsec" data-v="adesso">Cosa cucino adesso?</button>'}
+/* Piano della settimana con anteprima: si blocca quello che piace, si rimescola il resto, poi si conferma. */
+function openPlan(){ov={type:"plan",bk:clone(state.week.dinners),lock:{}};renderOv()}
+function planHtml(){var w=state.week,cost=0,meat=0,out=0,cap=weeklyCap(),h='<div class="row sb"><h2 style="margin:0">La settimana da '+esc(dlabel(dateOfDinner(0)).toLowerCase())+'</h2><button class="btn sm" data-act="closeov">Annulla</button></div><p class="small muted" style="margin:0">Blocca col lucchetto i piatti che ti vanno bene e rimescola gli altri. Quando ti piace, conferma: la spesa si prepara da sola.</p><ul class="list plan">';
+  w.dinners.forEach(function(d,i){var r=d.mode==="cook"?recipe(d.rid):null,lk=!!ov.lock[i];if(d.mode!=="cook")out++;if(r){cost+=rcost(r);if(isMP(r))meat++}
+    h+='<li><span class="pday">'+DAYS[dateOfDinner(i).getDay()].slice(0,3)+'</span><span class="g">'+(d.mode!=="cook"?'<span class="muted">'+(d.mode==="out"?"Fuori":"Delivery")+'</span>':r?'<button type="button" class="link" data-act="recipe" data-rid="'+r.id+'">'+esc(r.name)+'</button><span class="muted small"> '+r.t+' min'+(isMP(r)?" · "+(r.tags.indexOf("pesce")>-1?"pesce":"carne"):"")+'</span>':'<span class="muted">Da scegliere</span>')+'</span>'+
+      (d.mode==="cook"?'<button class="btn sm lk'+(lk?" p":"")+'" data-act="planlock" data-i="'+i+'" aria-pressed="'+lk+'" aria-label="'+(lk?"Sblocca":"Blocca")+' '+DAYS[dateOfDinner(i).getDay()]+'"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="'+(lk?"M8 11V8a4 4 0 0 1 8 0v3":"M8 11V8a4 4 0 0 1 7.5-2")+'"/></svg></button><button class="btn sm" data-act="planswap" data-i="'+i+'"'+(lk?" disabled":"")+'>Cambia</button>':'<button class="btn sm g" data-act="planmode" data-i="'+i+'">Cucino</button>')+'</li>'});
+  h+='</ul><div class="row"><span class="pill">≈ '+eur(cost)+' su '+eur(cap)+'</span><span class="pill tk">Carne o pesce '+meat+'</span>'+(out?'<span class="pill">Fuori '+out+'</span>':"")+'</div>'+
+    '<div class="row"><button class="btn" data-act="planroll" style="flex:1">Rimescola i non bloccati</button></div><button class="btn p big" data-act="planok">Conferma e prepara la spesa</button>';
+  return h}
+function planRoll(){var w=state.week,idx=[];w.dinners.forEach(function(d,i){if(d.mode==="cook"&&!ov.lock[i]){d.rid=null;idx.push(i)}});idx.forEach(function(i){swapOne(i,"d")})}
+/* Scorciatoie per iPhone: Condividi, Siri e Comandi Rapidi aprono l'app con un link. */
+function appBase(){return location.origin+location.pathname}
+function viewShortcuts(){var b=appBase();
+  function sc(t,say,steps,use){return'<section class="card stack"><h2 style="margin:0">'+t+'</h2>'+(say?'<p class="small muted" style="margin:0">'+say+'</p>':"")+'<ol class="steps">'+steps.map(function(s){return"<li>"+s+"</li>"}).join("")+'</ol>'+(use?'<p class="hint" style="margin:0">'+use+'</p>':"")+'</section>'}
+  function cp(u){return'<span class="cpy"><code>'+esc(u)+'</code><button class="btn sm g" data-act="copy" data-v="'+esc(u)+'">Copia</button></span>'}
+  return'<section class="card stack"><h2 style="margin:0">Scorciatoie e Siri</h2><p class="small muted" style="margin:0">Con l\'app Comandi Rapidi dell\'iPhone (è già installata) puoi salvare ricette da Safari e Instagram con Condividi, e chiedere a Siri la cena o aggiungere cose alla spesa. Ognuna si prepara una volta sola, in un paio di minuti.</p><p class="hint" style="margin:0">I comandi aprono l\'app in Safari: la prima volta entra con il tuo account anche lì, così vedi gli stessi dati.</p></section>'+
+    sc("Salva una ricetta con Condividi","Da Safari, Instagram o qualsiasi app: Condividi → Salva in Cosa si cena.",[
+      "Apri <b>Comandi Rapidi</b>, tocca <b>+</b> in alto e chiama il comando <b>Salva in Cosa si cena</b>.",
+      "Tocca <b>ⓘ</b> in basso e attiva <b>Mostra nel foglio di condivisione</b>.",
+      "Cerca e aggiungi l'azione <b>Codifica URL</b>: come testo scegli <b>Input comando rapido</b>.",
+      "Aggiungi l'azione <b>Apri URL</b> e scrivi questo indirizzo, poi subito dopo inserisci la variabile <b>Testo codificato URL</b>:"+cp(b+"#importa=")],
+      "Funziona con i link dei siti di ricette e anche con il testo copiato da Instagram.")+
+    sc("“Ehi Siri, aggiungi alla spesa”","Detti quello che ti serve e finisce nella lista, nel reparto giusto.",[
+      "In <b>Comandi Rapidi</b> tocca <b>+</b> e chiama il comando <b>Aggiungi alla spesa</b>.",
+      "Aggiungi l'azione <b>Detta testo</b> (lingua: italiano).",
+      "Aggiungi <b>Codifica URL</b> con il testo dettato.",
+      "Aggiungi <b>Apri URL</b> con questo indirizzo seguito da <b>Testo codificato URL</b>:"+cp(b+"#aggiungi=")],
+      "Poi dici: “Ehi Siri, aggiungi alla spesa”, e dopo: “latte, pane e due limoni”.")+
+    sc("“Ehi Siri, cosa si cena stasera?”","Ti mostra il piatto di stasera e a che ora iniziare.",[
+      "In <b>Comandi Rapidi</b> tocca <b>+</b> e chiama il comando <b>Cosa si cena stasera</b>.",
+      "Aggiungi l'azione <b>Apri URL</b> con questo indirizzo:"+cp(b+"#stasera")],
+      "Allo stesso modo: "+cp(b+"#adesso")+" per “Cosa cucino adesso?” e "+cp(b+"#piano")+" per preparare la settimana.")}
+/* Link speciali: #importa=, #aggiungi=, #frigo=, #stasera, #adesso, #piano, #aggiungi (e ?url= / ?text= dalla condivisione su Android). */
+function dec(s){try{return decodeURIComponent(s.replace(/\+/g," "))}catch(e){return s}}
+function routeFromLink(){var h="",q="";try{h=location.hash.slice(1);q=location.search}catch(e){}
+  var m=/^(importa|aggiungi|frigo)=([\s\S]*)$/.exec(h),go=null,val="";
+  if(m){go=m[1];val=dec(m[2])}
+  else if(h==="stasera"||h==="adesso"||h==="piano"||h==="aggiungi")go=h;
+  else if(q){var sp=new URLSearchParams(q),su=sp.get("url")||"",stx=sp.get("text")||"";if(su||stx){go="importa";val=su||stx;if(su&&stx&&stx.indexOf(su)<0)val=su}}
+  if(!go)return false;
+  if(go==="importa"){tab="ricette"}else if(go==="aggiungi"&&val||go==="frigo"){tab="spesa";shopSec=go==="frigo"?"frigo":"lista"}else if(go==="piano"){tab="settimana"}else tab="oggi";
+  try{history.replaceState(null,"",location.pathname+"#"+tab)}catch(e){}
+  renderMain();
+  if(go==="importa"){ov={type:"edit",id:null,err:""};renderOv();var url=/https?:\/\/[^\s"'<>]+/i.exec(val);
+    setTimeout(function(){if(url&&!/instagram\.com|tiktok\.com|facebook\.com/i.test(url[0])&&online()){var il=$("#implink");if(il)il.value=url[0];importLink(url[0])}
+      else{var tx=$("#imp"),rest=url?val.replace(url[0],""):val;if(tx){if(rest.replace(/\s/g,"").length>40){tx.value=val;runFree()}else{var il2=$("#implink");if(il2&&url)il2.value=url[0];var st=$("#impst");if(st)st.textContent=url&&!online()?"Per leggere i siti entra con il tuo account (scheda Tu).":"Da Instagram arriva solo il link: apri il post, copia la didascalia e incollala qui sotto."}}}},60)}
+  else if(go==="aggiungi"&&val){var ad=addShop(val);renderMain();toast(ad.length?"In lista: "+ad.join(", "):"Era già tutto in lista.")}
+  else if(go==="frigo"&&val){var af=addFridge(val);shopSec="frigo";renderMain();toast(af.length?"Nel frigo: "+af.join(", "):"Era già tutto nel frigo.")}
+  else if(go==="aggiungi"){ov={type:"quick",sec:"spesa"};renderOv();setTimeout(function(){var i=$("#qsn");if(i)i.focus()},80)}
+  else if(go==="stasera"){ov={type:"tonight"};renderOv()}
+  else if(go==="adesso")openNow();
+  else if(go==="piano")openPlan();
+  return true}
+
 /* ---------- Eventi ---------- */
 function curDinner(i){return state.week.dinners[i]}
 document.addEventListener("change",function(e){
@@ -1057,7 +1174,7 @@ document.addEventListener("change",function(e){
           .catch(function(){frSay("Trovato: "+pr.n+". Controlla e premi Aggiungi.")})})
     }).catch(function(x){frSay(x.message||"Non riesco a leggere la foto.")});return}
   if(e.target&&e.target.id==="bkfile"&&e.target.files&&e.target.files[0]){var fr=new FileReader();fr.onload=function(){bkApply(String(fr.result))};fr.readAsText(e.target.files[0]);e.target.value=""}});
-document.addEventListener("toggle",function(e){if(e.target&&e.target.id==="plist")priceOpen=e.target.open},true);
+document.addEventListener("toggle",function(e){if(e.target&&e.target.id==="plist")priceOpen=e.target.open;if(e.target&&e.target.id==="aisl")aislOpen=e.target.open},true);
 document.addEventListener("click",function(e){
   var el=e.target.closest("[data-act]");if(!el)return;
   if(el.dataset.bd&&e.target!==el)return;
@@ -1082,6 +1199,23 @@ document.addEventListener("click",function(e){
       else toast(su);break;
     case"savshared":var nr0=clone(ov.r);state.custom.push(nr0);rmW(nr0.id).st="prova";syncCustom(state.custom);ov={type:"recipe",rid:nr0.id};touch();renderOv();renderMain();toast("Salvata tra le tue, come “Da provare”.");break;
     case"anno":ov={type:"anno",y:new Date().getFullYear()};renderOv();break;
+    case"quick":ov={type:"quick",sec:""};renderOv();break;
+    case"qsec":if(v==="ricetta"){ov={type:"edit",id:null,err:""};renderOv();break}if(v==="adesso"){openNow();break}ov={type:"quick",sec:v,last:""};renderOv();setTimeout(function(){var qi=$(v==="spesa"?"#qsn":"#qfn");if(qi)qi.focus()},60);break;
+    case"qphoto":ov=null;renderOv();tab="spesa";shopSec="frigo";try{history.replaceState(null,"","#spesa")}catch(x){}renderMain();window.scrollTo(0,0);var qf=$("#"+v);if(qf)qf.click();break;
+    case"mic":var mi=$("#"+v);dictate(mi,function(){var f0=mi&&mi.form;if(!f0)return;if(f0.requestSubmit)f0.requestSubmit();else f0.dispatchEvent(new Event("submit",{cancelable:true,bubbles:true}))});break;
+    case"nowlim":ov.lim=Number(v);ov.skip=[];ov.picks=nowPicks(ov.lim,[]);renderOv();break;
+    case"nowmore":ov.skip=ov.skip.concat(ov.picks.map(function(r){return r.id}));ov.picks=nowPicks(ov.lim,ov.skip);if(!ov.picks.length){ov.skip=[];ov.picks=nowPicks(ov.lim,[]);toast("Finite le idee: ricomincio dalle migliori.")}renderOv();break;
+    case"nowset":var tdn=todayD();if(tdn){tdn.mode="cook";tdn.rid=el.dataset.rid;touch();renderMain();renderOv();toast("È la cena di stasera.")}break;
+    case"tswap":var tdw=new Date().getDay();if(tdw<=4){if(!swapOne(tdw,"d"))toast("Non trovo altri piatti adatti.");touch();renderMain();renderOv()}break;
+    case"plan":openPlan();break;
+    case"planlock":ov.lock[i]=!ov.lock[i];renderOv();break;
+    case"planswap":if(!swapOne(i,"d"))toast("Non trovo altri piatti adatti.");renderOv();break;
+    case"planmode":w.dinners[i].mode="cook";if(!w.dinners[i].rid)swapOne(i,"d");renderOv();break;
+    case"planroll":planRoll();renderOv();break;
+    case"planok":if(JSON.stringify(ov.bk)!==JSON.stringify(w.dinners))w.checked={};w.ok=1;ov=null;tab="spesa";shopSec="lista";shopTrip=1;try{history.replaceState(null,"","#spesa")}catch(x){}touch();renderOv();renderMain();window.scrollTo(0,0);toast("Settimana pronta: ecco la spesa.");break;
+    case"aismv":var ao=aisleOrder(),ai=ao.indexOf(v),aj=ai+Number(el.dataset.d);if(ai>-1&&aj>=0&&aj<ao.length){ao.splice(ai,1);ao.splice(aj,0,v);state.aisles=ao;touch();renderMain()}break;
+    case"aisreset":delete state.aisles;touch();renderMain();break;
+    case"copy":if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(v).then(function(){toast("Copiato: incollalo nel comando.")},function(){prompt("Copia",v)});else prompt("Copia",v);break;
     case"implink":importLink((($("#implink")||{}).value||"").trim());break;
     case"rcsave":document.querySelectorAll('[data-chg="rcname"]').forEach(function(x){var it=ov.items[Number(x.dataset.i)];if(it)it.n=x.value.trim().toLowerCase()});
       var add=ov.items.filter(function(x){return x.on&&x.n}),nadd=0,nck=0;
@@ -1097,7 +1231,7 @@ document.addEventListener("click",function(e){
     case"clear":w.dinners.forEach(function(d){d.rid=null});w.checked={};touch();renderMain();break;
     case"pick":ov={type:"pick",i:i,k:el.dataset.k||"d",q:""};renderOv();break;
     case"pickset":var ps=slotOf(ov.k||"d",ov.i);ps.rid=el.dataset.rid;ps.mode="cook";ov=null;touch();renderOv();renderMain();break;
-    case"closeov":if(ov&&ov.back&&(ov.type==="rate"||ov.type==="col")){ov={type:"recipe",rid:ov.back};renderOv();break}ov=null;renderOv();if(pending){var p=pending;pending=null;adopt(p.r);if(p.cb)p.cb()}break;
+    case"closeov":if(ov&&ov.type==="plan")w.dinners=ov.bk;if(ov&&ov.back&&(ov.type==="rate"||ov.type==="col")){ov={type:"recipe",rid:ov.back};renderOv();break}ov=null;renderOv();if(pending){var p=pending;pending=null;adopt(p.r);if(p.cb)p.cb()}break;
     case"recipe":ov={type:"recipe",rid:el.dataset.rid};renderOv();break;
     case"ingr":ov={type:"ingr",rid:el.dataset.rid};renderOv();break;
     case"cook":startCook(el.dataset.rid,el.dataset.k);break;
@@ -1191,6 +1325,8 @@ document.addEventListener("submit",function(e){
     if(isNew&&itx.trim()){var mm2=rmW(res.r.id),url=/https?:\/\/[^\s]+/i.exec(itx);mm2.st="prova";if(url)mm2.fo=url[0]}
     var idx=state.custom.findIndex(function(x){return x.id===res.r.id});if(idx>-1)state.custom[idx]=res.r;else state.custom.push(res.r);
     syncCustom(state.custom);ov=null;touch();renderOv();renderMain();toast("Ricetta salvata: "+res.r.name)}
+  else if(k==="qshop"||k==="qfridge"){var qa=k==="qshop"?addShop(String(fd.get("n")||"")):addFridge(String(fd.get("n")||""));
+    if(ov&&ov.type==="quick"){ov.last=qa.length?(k==="qshop"?"In lista: ":"Nel frigo: ")+qa.join(", "):"C'era già.";renderOv();var q1=$(k==="qshop"?"#qsn":"#qfn");if(q1)q1.focus()}renderMain()}
   else if(k==="fridge"){var fn=String(fd.get("n")||"").trim().toLowerCase();if(!fn)return;
     var ex=state.fridge.filter(function(f){return f.n===fn})[0],fq=String(fd.get("q")||"").trim(),fe=String(fd.get("e")||"");
     if(ex){if(fq)ex.q=fq;if(fe)ex.exp=fe}else state.fridge.push({id:uid(),n:fn,q:fq,exp:fe||""});
@@ -1210,7 +1346,7 @@ document.addEventListener("submit",function(e){
     state.log.push({id:uid(),date:iso(new Date()),kind:kind,label:String(fd.get("l")||"").trim(),total:total,buoni:b,own:Math.max(0,total-b)});touch();ov=null;renderOv();renderMain()}
 });
 document.addEventListener("focusout",function(){setTimeout(function(){if(pending&&!isTyping()&&!ov&&!cm){var p=pending;pending=null;adopt(p.r);if(p.cb)p.cb()}},50)});
-window.addEventListener("hashchange",function(){if(openFromHash())return;var h=location.hash.slice(1);if(HASHES.indexOf(h)>-1&&!(h===tab||tab==="tu"&&h===tuSec)){goHash(h);renderMain()}});
+window.addEventListener("hashchange",function(){if(openFromHash()||routeFromLink())return;var h=location.hash.slice(1);if(HASHES.indexOf(h)>-1&&!(h===tab||tab==="tu"&&h===tuSec)){goHash(h);renderMain()}});
 
 /* ---------- Avvio ---------- */
 state=normalize(loadLocal());
@@ -1219,5 +1355,5 @@ var h0="";try{h0=location.hash.slice(1)}catch(e){}
 if(HASHES.indexOf(h0)>-1)goHash(h0);
 renderAll();
 initDb();
-openFromHash();
+if(!openFromHash())routeFromLink();
 })();
