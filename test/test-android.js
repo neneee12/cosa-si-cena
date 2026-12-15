@@ -23,7 +23,7 @@ const FAKECAP = `(function(){window.__calls=[];window.__L={};window.__sched=[];
   const errs = []; let fail = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); if (!c) fail++ };
   const wait = ms => new Promise(r => setTimeout(r, ms));
   async function open(when, start, native = true) {
-    const ctx = await browser.newContext({ ...devices['Pixel 7'] });
+    const ctx = await browser.newContext({ ...devices['Pixel 7'], colorScheme: 'dark' });
     await ctx.addInitScript(() => { try { localStorage.setItem('cosasicena.welcomed', '1') } catch (e) {} });
     if (start) await ctx.addInitScript('window.__start=' + JSON.stringify(start));
     if (native) await ctx.addInitScript(FAKECAP);
@@ -92,6 +92,11 @@ const FAKECAP = `(function(){window.__calls=[];window.__L={};window.__sched=[];
   await p.evaluate(() => __L['A:backButton']()); await wait(50);
   ok(!(await p.isVisible('form[data-form="recipe"]')), 'Indietro chiude anche l\'import');
 
+  // Import vuoto: su Android il pulsante della scrittura a mano parla di Google Lens
+  await p.evaluate(() => __L['W:link']({ hash: 'importa=' })); await p.waitForSelector('[data-act="scanhint"]');
+  ok(/Google Lens/.test(await p.textContent('[data-act="scanhint"]')) && !/iPhone/.test(await p.textContent('.sheet')), 'import: scrittura a mano con Google Lens, niente iPhone');
+  await p.screenshot({ path: '/tmp/shots/android-import.png' });
+  await p.evaluate(() => __L['A:backButton']()); await wait(50);
   // Foto condivisa: va nel lettore di foto dell'import
   const png = 'data:image/png;base64,' + fs.readFileSync(path.join(root, 'icons/favicon-32.png')).toString('base64');
   await p.evaluate(u => __L['W:link']({ immagine: u, nome: 'ricetta.png' }), png); await wait(300);

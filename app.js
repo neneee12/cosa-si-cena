@@ -217,7 +217,9 @@ function ocrText(file,onp){ocrProg=onp||null;
       logger:function(m){if(ocrProg&&m&&m.status==="recognizing text")ocrProg(m.progress||0)}}).catch(function(e){ocrW=null;throw e});
     return Promise.all([ocrW,shrinkTo(file,1800)])}).then(function(x){return x[0].recognize(x[1])}).then(function(r){ocrConf=r&&r.data&&typeof r.data.confidence==="number"?r.data.confidence:100;return String(r&&r.data&&r.data.text||"")})}
 var ocrConf=100;
-var LIVETXT="Per la scrittura a mano usa l'iPhone: tocca la casella qui sotto e scegli “Scansiona testo”, oppure apri la foto in Foto, tieni premuto sul testo e copialo qui.";
+/* Android (app o browser): niente "Scansiona testo" dell'iPhone, c'è Google Lens. */
+var ANDR=/Android/i.test(navigator.userAgent||"");
+var LIVETXT=ANDR?"Per la scrittura a mano usa Google Lens: apri la foto con Lens, tocca Testo, seleziona tutto, Copia e incollalo qui.":"Per la scrittura a mano usa l'iPhone: tocca la casella qui sotto e scegli “Scansiona testo”, oppure apri la foto in Foto, tieni premuto sul testo e copialo qui.";
 var bcReady=false;
 function readCode(file){return loadScript(absUrl("vendor/barcode/zxing-reader.js")).then(function(){
     if(!bcReady){ZXingWASM.prepareZXingModule({overrides:{locateFile:function(p,pre){return/\.wasm$/.test(p)?absUrl("vendor/barcode/zxing_reader.wasm"):pre+p}}});bcReady=true}
@@ -650,7 +652,7 @@ function viewToday(){
   h+=monthCard(false);
   return h}
 
-function themeCard(){var t=window.CSCTheme?CSCTheme.get():"auto";return'<section class="card stack"><h2 style="margin:0">Aspetto</h2>'+seg("tema",[["auto","Come l\'iPhone"],["light","Chiaro"],["dark","Scuro"]],t).replace('class="seg"','class="seg wide"')+'</section>'}
+function themeCard(){var t=window.CSCTheme?CSCTheme.get():"auto";return'<section class="card stack"><h2 style="margin:0">Aspetto</h2>'+seg("tema",[["auto",ANDR?"Come il telefono":"Come l\'iPhone"],["light","Chiaro"],["dark","Scuro"]],t).replace('class="seg"','class="seg wide"')+'</section>'}
 function seasonCard(){var sn=seasonNow();if(!sn.length)return"";
   return'<section class="card stack season"><div class="row sb"><span class="lab">Di stagione a '+MONTHS[new Date().getMonth()]+'</span><span class="small muted">il menù le preferisce</span></div><div class="row" style="gap:6px">'+sn.map(function(n){return'<span class="pill mint">'+esc(n)+'</span>'}).join("")+'</div></section>'}
 function viewWeek(){
@@ -803,7 +805,7 @@ function parseSteps(txt){return txt.split(/\n/).map(function(l){return l.trim()}
 var SAMPLE=null,SAMPLE_IMG="";
 function impBox(){
   return'<div class="card stack"><h3>Importa da un sito</h3><p class="hint" style="margin:0">Incolla il link di una ricetta (GialloZafferano, Cucchiaio d\'argento, un blog...): leggo nome, ingredienti e passi.</p><div class="row"><input type="url" id="implink" inputmode="url" autocapitalize="off" placeholder="https://..." style="flex:1;min-width:0"><button type="button" class="btn p" data-act="implink">Leggi</button></div></div>'+
-    '<div class="card stack"><h3>Da una foto</h3><p class="hint" style="margin:0">Un libro, una rivista, uno screenshot: leggo il testo stampato dalla foto, sul telefono e gratis. Per un quaderno scritto a mano usa il pulsante qui sotto: lo legge l\'iPhone, gratis.</p><label class="btn" style="cursor:pointer">Scegli o scatta una foto<input type="file" id="impocr" accept="image/*" style="display:none"></label><button type="button" class="btn" data-act="scanhint">Scrittura a mano: scansiona con l\'iPhone</button></div>'+
+    '<div class="card stack"><h3>Da una foto</h3><p class="hint" style="margin:0">Un libro, una rivista, uno screenshot: leggo il testo stampato dalla foto, sul telefono e gratis. '+(ANDR?"Per un quaderno scritto a mano usa Google Lens (pulsante qui sotto), gratis.":"Per un quaderno scritto a mano usa il pulsante qui sotto: lo legge l\'iPhone, gratis.")+'</p><label class="btn" style="cursor:pointer">Scegli o scatta una foto<input type="file" id="impocr" accept="image/*" style="display:none"></label><button type="button" class="btn" data-act="scanhint">'+(ANDR?"Scrittura a mano: leggila con Google Lens":"Scrittura a mano: scansiona con l\'iPhone")+'</button></div>'+
     '<div class="card stack"><h3>Importa da Instagram o da un testo</h3><p class="hint" style="margin:0">Apri il post su Instagram, copia la didascalia (tieni premuto sul testo e scegli Copia) e incollala qui sotto. Il sito riconosce da solo ingredienti e passaggi, senza usare Claude.</p><textarea id="imp" rows="5" placeholder="Incolla qui la didascalia o il testo della ricetta"></textarea><div class="row"><button type="button" class="btn p" data-act="importfree">Compila (gratis)</button></div>'+(SAMPLE?'<details><summary class="small muted" style="cursor:pointer;min-height:36px">Testo disordinato o solo uno screenshot?</summary><div class="stack" style="margin-top:8px"><p class="hint" style="margin:0">Claude legge meglio i testi confusi e le immagini, ma usa il tuo utilizzo di Claude.</p>'+(SAMPLE_IMG?'<label class="f">Screenshot (facoltativo)<input type="file" id="impf" accept="'+esc(SAMPLE_IMG)+'"></label>':"")+'<div class="row"><button type="button" class="btn" data-act="import">Compila con Claude</button></div></div></details>':"")+'<p id="impst" class="small muted" style="margin:0" role="status"></p></div>'}
 /*PARSER-START*/
 var UNITS={kg:"kg",g:"g",gr:"g",grammi:"g",grammo:"g",ml:"ml",cl:"cl",l:"l",lt:"l",litro:"l",litri:"l",cucchiaio:"cucch.",cucchiai:"cucch.",cucchiaino:"cucch.",cucchiaini:"cucch.",spicchio:"spicchi",spicchi:"spicchi",mazzetto:"mazzetto",mazzetti:"mazzetto",barattolo:"bar.",barattoli:"bar.",lattina:"bar.",lattine:"bar."};
@@ -1331,7 +1333,7 @@ document.addEventListener("click",function(e){
     case"aisreset":delete state.aisles;touch();renderMain();break;
     case"ntfoff":if(window.CSCNativo)CSCNativo.spegniNotifiche();break;
     case"copy":if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(v).then(function(){toast("Copiato: incollalo nel comando.")},function(){prompt("Copia",v)});else prompt("Copia",v);break;
-    case"scanhint":var ti=$("#imp");if(ti){ti.scrollIntoView({block:"center"});ti.focus()}var sh=$("#impst");if(sh)sh.textContent="Ora tocca ancora la casella qui sopra e scegli “Scansiona testo” (l\'icona con le righe dentro un riquadro): inquadra il quaderno e premi Inserisci. Poi tocca Compila.";break;
+    case"scanhint":if(ANDR){var sh0=$("#impst");if(sh0)sh0.textContent=LIVETXT+" Poi tocca Compila.";var ti0=$("#imp");if(ti0)ti0.scrollIntoView({block:"center"});break}var ti=$("#imp");if(ti){ti.scrollIntoView({block:"center"});ti.focus()}var sh=$("#impst");if(sh)sh.textContent="Ora tocca ancora la casella qui sopra e scegli “Scansiona testo” (l\'icona con le righe dentro un riquadro): inquadra il quaderno e premi Inserisci. Poi tocca Compila.";break;
     case"implink":importLink((($("#implink")||{}).value||"").trim());break;
     case"rcsave":document.querySelectorAll('[data-chg="rcname"]').forEach(function(x){var it=ov.items[Number(x.dataset.i)];if(it)it.n=x.value.trim().toLowerCase()});
       var add=ov.items.filter(function(x){return x.on&&x.n}),nadd=0,nck=0;
