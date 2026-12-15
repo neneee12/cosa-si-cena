@@ -102,9 +102,9 @@ const draw = ({ lines, ean }) => {
   ok(errs.length === 0, 'nessun errore JavaScript' + (errs.length ? ': ' + errs.join(' | ') : ''));
   if (process.env.SHOTS) {
     await p.setInputFiles('#frrcpt', { name: 's.png', mimeType: 'image/png', buffer: await img(['LATTE INTERO 1L          1,29', 'SPINACI 450G             1,99', 'MOZZARELLA               0,99', 'TOTALE                   4,27']) });
-    await p.waitForSelector('.sheet [data-act="rcsave"]', { timeout: 60000 }); await p.screenshot({ path: process.env.SHOTS + '/scontrino.png' }); await p.click('.sheet [data-act="closeov"]');
+    await p.waitForSelector('.sheet [data-act="rcsave"]', { timeout: 60000 }); await p.evaluate(() => document.querySelector('#toast').innerHTML = ''); await p.screenshot({ path: process.env.SHOTS + '/scontrino.png' }); await p.click('.sheet [data-act="closeov"]'); await p.evaluate(() => { document.querySelector('#toast').innerHTML = ''; window.scrollTo(0, 0) });
     await p.screenshot({ path: process.env.SHOTS + '/frigo-foto.png' });
-    await p.click('.tabs [data-v="ricette"]'); await p.click('[data-act="newrecipe"]'); await p.screenshot({ path: process.env.SHOTS + '/import.png' });
+    await p.click('.tabs [data-v="ricette"]'); await p.click('[data-act="newrecipe"]'); await p.evaluate(() => document.querySelector('#toast').innerHTML = ''); await p.screenshot({ path: process.env.SHOTS + '/import.png' });
   }
   await browser.close(); srv.close();
   console.log(fail ? fail + ' prove fallite' : 'Tutte le prove passate'); process.exit(fail ? 1 : 0);
