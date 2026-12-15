@@ -9,7 +9,7 @@ const srv = http.createServer((q, r) => { let u = decodeURIComponent(q.url.split
   await new Promise(r => srv.listen(8766, r));
   const base = 'http://localhost:8766/';
   const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
-  const ctx = await browser.newContext({ ...devices['iPhone 13'] });
+  const ctx = await browser.newContext({ ...devices['iPhone 13'] }); await ctx.addInitScript(() => { try { localStorage.setItem('cosasicena.welcomed', '1') } catch (e) {} });
   const errs = []; let fail = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); if (!c) fail++ };
   const page = await ctx.newPage();
   page.on('pageerror', e => errs.push(e.message));

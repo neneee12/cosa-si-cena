@@ -10,7 +10,7 @@ const srv = http.createServer((q, r) => { const p = path.join(root, decodeURICom
   await new Promise(r => srv.listen(8767, r));
   const base = 'http://localhost:8767';
   const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
-  const ctx = await browser.newContext({ ...devices['iPhone 13'], permissions: ['clipboard-read','clipboard-write'] });
+  const ctx = await browser.newContext({ ...devices['iPhone 13'], permissions: ['clipboard-read','clipboard-write'] }); await ctx.addInitScript(() => { try { localStorage.setItem('cosasicena.welcomed', '1') } catch (e) {} });
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   const errs = []; let fail = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); if (!c) fail++ };
   const page = await ctx.newPage();
@@ -96,7 +96,7 @@ const srv = http.createServer((q, r) => { const p = path.join(root, decodeURICom
   await page.click('[data-act="cmexit"]'); await page.click('[data-act="cmexit"]');
 
   // 9) Ripristino del backup della versione originale su un altro dispositivo
-  const ctx2 = await browser.newContext({ ...devices['iPhone 13'] });
+  const ctx2 = await browser.newContext({ ...devices['iPhone 13'] }); await ctx2.addInitScript(() => { try { localStorage.setItem('cosasicena.welcomed', '1') } catch (e) {} });
   await ctx2.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   const p2 = await ctx2.newPage(); p2.on('pageerror', e => errs.push('nuova ' + e.message));
   await p2.goto(base + APP + '#livello');

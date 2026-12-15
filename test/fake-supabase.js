@@ -15,6 +15,10 @@ async function handle(req) {
       const m = db.members.find(m => m.user_id === uid); if (m) return { data: [db.households[m.household_id]] };
       const id = 'h' + (++db.n), h = { id, invite_code: 'AB' + (1000 + db.n), state: {}, updated_at: 0 };
       db.households[id] = h; db.members.push({ household_id: id, user_id: uid }); return { data: [h] } }
+    if (req.name === 'delete_my_account') {
+      delete db.personal[uid]; const hs = db.members.filter(m => m.user_id === uid).map(m => m.household_id);
+      db.members = db.members.filter(m => m.user_id !== uid); hs.forEach(h => { if (!db.members.some(m => m.household_id === h)) delete db.households[h] });
+      Object.keys(db.users).forEach(e => { if (db.users[e].id === uid) delete db.users[e] }); return { data: null } }
     if (req.name === 'join_household') {
       const h = Object.values(db.households).find(h => h.invite_code === String(req.args.code || '').trim().toUpperCase());
       if (!h) return { error: { message: 'Codice non trovato' } };
@@ -27,6 +31,7 @@ async function handle(req) {
     if (req.op !== 'down' && parts[1] !== uid) return { error: { message: 'new row violates row-level security policy' } };
     if (req.op === 'up') { files[req.path] = req.data; return { data: { path: req.path } } }
     if (req.op === 'down') return files[req.path] ? { data: files[req.path] } : { error: { message: 'Object not found' } };
+    if (req.op === 'ls') { const pre = req.path + '/'; return { data: Object.keys(files).filter(k => k.startsWith(pre)).map(k => ({ name: k.slice(pre.length) })) } }
     if (req.op === 'rm') { req.paths.forEach(p => delete files[p]); return { data: [] } }
   }
   const q = req.q;
@@ -82,7 +87,8 @@ const FAKE = () => {
     storage: { from: () => ({
       upload: (path, blob) => new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result)); fr.readAsDataURL(blob) }).then(d => call({ kind: 'st', op: 'up', path, data: d })),
       download: path => call({ kind: 'st', op: 'down', path }).then(r => r.error ? r : fetch(r.data).then(x => x.blob()).then(b => ({ data: b }))),
-      remove: paths => call({ kind: 'st', op: 'rm', paths })
+      remove: paths => call({ kind: 'st', op: 'rm', paths }),
+      list: dir => call({ kind: 'st', op: 'ls', path: dir })
     }) },
     rpc: (name, args) => call({ kind: 'rpc', name, args: args || {} }),
     functions: { invoke: (name, o) => call({ kind: 'fn', name, body: (o || {}).body }) },

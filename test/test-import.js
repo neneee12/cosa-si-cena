@@ -32,7 +32,7 @@ const draw = ({ lines, ean }) => {
   const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
   const errs = []; let fail = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); if (!c) fail++ };
   const wait = ms => new Promise(r => setTimeout(r, ms));
-  const ctx = await browser.newContext({ ...devices['iPhone 13'] });
+  const ctx = await browser.newContext({ ...devices['iPhone 13'] }); await ctx.addInitScript(() => { try { localStorage.setItem('cosasicena.welcomed', '1') } catch (e) {} });
   await ctx.exposeFunction('fakeDb', async s => JSON.stringify(await F.handle(JSON.parse(s)))); await ctx.addInitScript(F.FAKE);
   let offCalls = 0;
   await ctx.route('https://world.openfoodfacts.org/**', r => { offCalls++; r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },

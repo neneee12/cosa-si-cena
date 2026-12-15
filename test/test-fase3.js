@@ -16,7 +16,7 @@ const F = require('./fake-supabase.js'); const { db, handle, FAKE, pages } = F;
   const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
   const errs = []; let fail = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); if (!c) fail++ };
   async function device(fake) {
-    const ctx = await browser.newContext({ ...devices['iPhone 13'] });
+    const ctx = await browser.newContext({ ...devices['iPhone 13'] }); await ctx.addInitScript(() => { try { localStorage.setItem('cosasicena.welcomed', '1') } catch (e) {} });
     if (!fake) await ctx.route('**/config.js', r => r.fulfill({ body: 'window.CSC_CONFIG={url:"",key:""}', contentType: 'text/javascript' }));
     if (fake) { await ctx.exposeFunction('fakeDb', async s => JSON.stringify(await handle(JSON.parse(s)))); await ctx.addInitScript(FAKE) }
     const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); if (fake) pages.push(p); return { ctx, p };

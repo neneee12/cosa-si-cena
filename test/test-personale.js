@@ -15,7 +15,7 @@ const srv = http.createServer((q, r) => { const p = path.join(root, decodeURICom
   const errs = []; let fail = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); if (!c) fail++ };
   const wait = ms => new Promise(r => setTimeout(r, ms));
   async function device() {
-    const ctx = await browser.newContext({ ...devices['iPhone 13'] });
+    const ctx = await browser.newContext({ ...devices['iPhone 13'] }); await ctx.addInitScript(() => { try { localStorage.setItem('cosasicena.welcomed', '1') } catch (e) {} });
     await ctx.exposeFunction('fakeDb', async s => JSON.stringify(await F.handle(JSON.parse(s)))); await ctx.addInitScript(F.FAKE);
     const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); F.pages.push(p); return p;
   }

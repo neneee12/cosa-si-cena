@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cosa si cena · il menù di casa, deciso in un attimo</title>
+<meta name="description" content="Il menù della settimana, la spesa per corsie e la cena di stasera, per due. Gratis, senza pubblicità, funziona anche senza rete.">
+<meta property="og:title" content="Cosa si cena">
+<meta property="og:description" content="Il menù di casa, deciso in un attimo. Menù della settimana, spesa per corsie e cucina passo passo, per due.">
+<meta property="og:image" content="presentazione/oggi.jpg">
+<meta name="theme-color" content="#231e33">
+<link rel="icon" type="image/svg+xml" href="icons/logo.svg">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="styles.css">
+<script src="tema.js"></script>
+<style>
+  body{padding:0 0 40px}
+  .pg{max-width:980px;margin:0 auto;padding:calc(28px + env(safe-area-inset-top,0px)) max(20px,env(safe-area-inset-left,0px)) 0;display:flex;flex-direction:column;gap:44px}
+  .lhero{display:grid;gap:22px;align-items:center;padding-top:4vh}
+  .lhero img.logo{width:88px;height:88px;border-radius:22px;box-shadow:0 12px 34px rgba(20,14,40,.35)}
+  .lhero h1{font-size:44px;line-height:1.02;letter-spacing:-.035em;margin:0;font-weight:750}
+  .lhero h1 em{font-style:normal;color:var(--accent)}
+  .lhero p{margin:0;font-size:18px;color:var(--muted);max-width:32ch;line-height:1.45}
+  .cta{display:flex;gap:10px;flex-wrap:wrap}
+  .cta a{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+  .gal{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 calc(-1 * max(20px,env(safe-area-inset-left,0px)));padding:4px max(20px,env(safe-area-inset-left,0px)) 10px;scrollbar-width:none}
+  .gal::-webkit-scrollbar{display:none}
+  .gal img{width:min(62vw,250px);border-radius:22px;scroll-snap-align:center;flex:none;box-shadow:0 8px 26px rgba(20,14,40,.28)}
+  .feat{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+  .feat div{background:var(--surface);border:1.5px solid var(--line);border-radius:var(--r);padding:18px;display:flex;flex-direction:column;gap:6px}
+  .feat svg{width:26px;height:26px;fill:none;stroke:var(--accent);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;margin-bottom:4px}
+  .feat b{font-size:16px}
+  .feat span{color:var(--muted);font-size:14.5px;line-height:1.45}
+  .sec h2{font-size:26px;letter-spacing:-.02em;margin:0 0 8px;font-weight:700}
+  .sec p{margin:0;color:var(--muted);font-size:16px;line-height:1.5;max-width:60ch}
+  .steps{counter-reset:s;list-style:none;padding:0;margin:14px 0 0;display:flex;flex-direction:column;gap:10px}
+  .steps li{counter-increment:s;display:flex;gap:12px;align-items:flex-start;font-size:15.5px}
+  .steps li::before{content:counter(s);width:28px;height:28px;border-radius:50%;background:var(--soft);color:var(--accent);font-weight:700;display:grid;place-items:center;flex:none}
+  footer{color:var(--muted);font-size:13.5px;display:flex;gap:14px;flex-wrap:wrap;border-top:1.5px solid var(--line);padding-top:18px}
+  footer a{color:inherit}
+  @media (min-width:820px){.lhero{grid-template-columns:1.1fr 1fr}.lhero h1{font-size:60px}.gal{justify-content:center;overflow:visible;flex-wrap:nowrap}.gal img{width:180px}}
+</style>
+</head>
+<body>
+<main class="pg">
+  <section class="lhero">
+    <div class="stack" style="gap:18px">
+      <img class="logo" src="icons/logo.svg" alt="Logo di Cosa si cena">
+      <h1>Cosa <em>si cena</em>?</h1>
+      <p>Il menù di casa, deciso in un attimo. Cinque cene a settimana su misura per voi, la spesa già pronta e la ricetta passo passo, per due.</p>
+      <div class="cta"><a class="btn p big" href="./">Apri l'app</a><a class="btn big" href="#installa">Mettila sulla Home</a></div>
+      <p class="small" style="font-size:14px">Gratis · senza pubblicità · funziona anche senza rete</p>
+    </div>
+  </section>
+
+  <div class="gal" aria-label="Schermate dell'app">
+    <img src="presentazione/oggi.jpg" alt="Oggi: la cena di stasera con l'ora per iniziare" loading="lazy">
+    <img src="presentazione/piano.jpg" alt="Il piano della settimana con anteprima" loading="lazy">
+    <img src="presentazione/spesa.jpg" alt="La lista della spesa per corsie" loading="lazy">
+    <img src="presentazione/frigo.jpg" alt="Il frigo e cosa cucinare con quello che c'è" loading="lazy">
+    <img src="presentazione/cucina.jpg" alt="La modalità cucina con timer" loading="lazy">
+    <img src="presentazione/importa.jpg" alt="Una ricetta importata da un link" loading="lazy">
+  </div>
+
+  <section class="feat" aria-label="Cosa fa">
+    <div><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg><b>Il menù si fa da solo</b><span>Cinque cene dalla domenica al giovedì, scelte sui vostri gusti, sul tempo che avete e sul budget. Bloccate quelle che vi piacciono, rimescolate le altre.</span></div>
+    <div><svg viewBox="0 0 24 24"><path d="M5 8h14l-1.5 11a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg><b>La spesa per corsie</b><span>Divisa nell'ordine del vostro supermercato, senza quello che è già in frigo. Si spunta in due, in diretta.</span></div>
+    <div><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg><b>Cucina passo passo</b><span>Testo grande, timer, lettura ad alta voce e schermo sempre acceso. Le dosi giuste a ogni passo.</span></div>
+    <div><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="3"/><path d="M5 10h14M9 6v2M9 13v3"/></svg><b>Il frigo non spreca</b><span>Segnate cosa avete, anche con la foto dello scontrino: il menù usa prima quello che scade.</span></div>
+    <div><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><b>Le vostre ricette</b><span>Incollate un link o il testo di un post: ingredienti e passi si compilano da soli. Voti, note, foto e raccolte.</span></div>
+    <div><svg viewBox="0 0 24 24"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg><b>Il vostro mese</b><span>Quante cene a casa, quanto tempo ai fornelli e quanto avete risparmiato rispetto al delivery.</span></div>
+  </section>
+
+  <section class="sec">
+    <h2>Fatta per due</h2>
+    <p>Ognuna ha il suo account, e vi collegate allo stesso spazio di casa con un codice di sei caratteri. Menù, spesa e frigo sono condivisi; le ricette restano di chi le ha scritte, ma l'altra persona le vede e le usa nel menù.</p>
+  </section>
+
+  <section class="sec" id="installa">
+    <h2>Mettila sulla Home dell'iPhone</h2>
+    <ol class="steps">
+      <li>Apri questa pagina in Safari e tocca “Apri l'app”.</li>
+      <li>Tocca il pulsante Condividi, in basso al centro.</li>
+      <li>Scegli “Aggiungi alla schermata Home”: l'icona compare tra le tue app e si apre a tutto schermo, anche senza rete.</li>
+    </ol>
+  </section>
+
+  <section class="sec">
+    <h2>I tuoi dati restano tuoi</h2>
+    <p>Niente pubblicità, niente tracciamenti, niente dati venduti. I dati online stanno in Europa e si cancellano dall'app in un tocco. Senza account, tutto resta solo sul telefono.</p>
+  </section>
+
+  <footer><span>Cosa si cena</span><a href="./">Apri l'app</a><a href="privacy.html">Privacy</a></footer>
+</main>
+</body>
+</html>

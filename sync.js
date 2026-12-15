@@ -45,7 +45,7 @@
     var el = $("#auth"); if (!el) return;
     document.body.classList.add("lock");
     var h = '<div class="auth" role="dialog" aria-modal="true" aria-labelledby="authttl"><div class="in">' +
-      '<div class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M4 15h24a12 10 0 0 1-24 0z"/><path class="st" d="M12 5c-2 2 2 3 0 6M18 5c-2 2 2 3 0 6"/></svg></div>';
+      '<div class="logo img" aria-hidden="true"><img src="icons/logo.svg" alt=""></div>';
     if (mode === "reset") {
       h += '<h1 id="authttl">Password dimenticata</h1><p class="muted">Scrivi la tua email: ti mando un link per sceglierne una nuova.</p>' +
         '<form data-auth="reset" class="stack"><label class="f">Email<input type="email" name="email" autocomplete="email" inputmode="email" autocapitalize="off" required></label>' +
@@ -68,7 +68,8 @@
         '<button class="btn p big" type="submit">' + (su ? "Crea account" : "Entra") + '</button></form>' +
         (su ? '<p class="small muted">Creando l\'account accetti la <a href="privacy.html" target="_blank" rel="noopener">privacy</a>: i tuoi dati servono solo a far funzionare l\'app e puoi cancellarli quando vuoi.</p>' : '<button type="button" class="btn g small" data-auth="toreset">Password dimenticata?</button>') +
         '<button type="button" class="btn g" data-auth="' + (su ? "tologin" : "tosignup") + '">' + (su ? "Hai già un account? Entra" : "Non hai un account? Creane uno") + '</button>' +
-        '<button type="button" class="btn g small" data-auth="local">Usa senza account, solo su questo dispositivo</button>';
+        '<button type="button" class="btn g small" data-auth="local">Usa senza account, solo su questo dispositivo</button>'+
+        '<p class="small muted" style="text-align:center">Prima volta qui? <a href="presentazione.html">Scopri cosa fa l\'app</a> · <a href="privacy.html">Privacy</a></p>';
     }
     h += '<p class="small" id="authmsg" role="status" aria-live="polite">' + esc(msg) + '</p></div></div>';
     el.innerHTML = h;

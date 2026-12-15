@@ -16,7 +16,7 @@ const NOW = new Date('2026-12-14T10:00:00'); // lunedì
   const errs = []; let fail = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); if (!c) fail++ };
   const wait = ms => new Promise(r => setTimeout(r, ms));
   async function device(fake = true) {
-    const ctx = await browser.newContext({ ...devices['iPhone 13'], acceptDownloads: true });
+    const ctx = await browser.newContext({ ...devices['iPhone 13'], acceptDownloads: true }); await ctx.addInitScript(() => { try { localStorage.setItem('cosasicena.welcomed', '1') } catch (e) {} });
     if (fake) { await ctx.exposeFunction('fakeDb', async s => JSON.stringify(await F.handle(JSON.parse(s)))); await ctx.addInitScript(F.FAKE) }
     else await ctx.route('**/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'window.CSC_CONFIG={url:"",key:""}' }));
     await ctx.addInitScript(() => {

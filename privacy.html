@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Privacy · Cosa si cena</title>
+<meta name="description" content="Come Cosa si cena tratta i tuoi dati: pochi, in Europa, mai venduti, cancellabili dall'app.">
+<meta name="theme-color" content="#231e33">
+<link rel="icon" type="image/svg+xml" href="icons/logo.svg">
+<link rel="stylesheet" href="styles.css">
+<script src="tema.js"></script>
+<style>
+  body{padding-bottom:40px}
+  .doc{max-width:680px;margin:0 auto;padding:calc(24px + env(safe-area-inset-top,0px)) 4px 0;display:flex;flex-direction:column;gap:14px}
+  .doc header{display:flex;align-items:center;gap:12px}
+  .doc header img{width:48px;height:48px;border-radius:12px}
+  .doc h1{margin:0}
+  .doc h2{margin:10px 0 0;font-size:17px}
+  .doc p,.doc li{color:var(--ink);font-size:15px;line-height:1.55}
+  .doc p{margin:0}
+  .doc ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
+  .doc .muted{color:var(--muted)}
+  .doc a{color:var(--accent)}
+  .doc .sum{background:var(--surface);border:1.5px solid var(--line);border-radius:var(--r);padding:16px}
+</style>
+</head>
+<body>
+<main class="doc">
+  <header><img src="icons/logo.svg" alt=""><div><h1>Privacy</h1><p class="muted small">Cosa si cena · aggiornata il 15 dicembre 2026</p></div></header>
+
+  <div class="sum stack">
+    <p><b>In breve.</b> Cosa si cena usa solo i dati che servono a farla funzionare: la tua email per l'accesso e quello che scrivi nell'app (menù, spesa, frigo, ricette, voti, foto). Non ci sono pubblicità, statistiche di terze parti o tracciamenti. I dati non vengono venduti né usati per altro. Li puoi scaricare e cancellare quando vuoi dall'app.</p>
+  </div>
+
+  <h2>Chi tratta i dati</h2>
+  <p>L'app è sviluppata e gestita da una persona privata, per uso personale e familiare, senza scopo di lucro. Per qualsiasi domanda sui tuoi dati scrivi a <a id="contatto" href="mailto:CONTATTO-DA-SCEGLIERE">CONTATTO-DA-SCEGLIERE</a>.</p>
+
+  <h2>Quali dati e perché</h2>
+  <ul>
+    <li><b>Email e password</b>: per entrare e per avere gli stessi dati su più telefoni. La password è conservata solo in forma cifrata (non leggibile, nemmeno da chi gestisce l'app).</li>
+    <li><b>Il nome che scegli</b> (facoltativo): lo vede l'altra persona del tuo spazio di casa accanto alle tue ricette.</li>
+    <li><b>Quello che scrivi nell'app</b>: menù, lista della spesa, frigo, gusti, budget, spese registrate, ricette, voti, note e raccolte. Servono a mostrarteli e a condividerli con chi è nel tuo stesso spazio di casa.</li>
+    <li><b>Foto delle ricette e dei piatti</b>: se le aggiungi, vengono rimpicciolite sul telefono e salvate in uno spazio privato visibile solo alle persone della tua casa.</li>
+  </ul>
+  <p>La base giuridica è l'esecuzione del servizio che hai chiesto usando l'app (art. 6.1.b del GDPR).</p>
+
+  <h2>Senza account</h2>
+  <p>Se usi l'app senza account, tutto resta solo sul tuo telefono e nessun dato viene mandato a un server.</p>
+
+  <h2>Cosa succede sul telefono</h2>
+  <ul>
+    <li><b>Foto di scontrini e prodotti</b>: il testo e i codici a barre si leggono sul telefono; la foto non viene caricata da nessuna parte.</li>
+    <li><b>Codice a barre</b>: il solo numero del codice viene cercato su <a href="https://world.openfoodfacts.org" rel="noopener">Open Food Facts</a>, un archivio pubblico di prodotti, per sapere il nome del prodotto.</li>
+    <li><b>Dettatura e comandi a voce</b>: usano il riconoscimento vocale del tuo telefono (su iPhone, quello di Apple, secondo le sue regole). L'app riceve solo il testo.</li>
+    <li><b>Ricette da un link</b>: il link che incolli viene aperto dal nostro server per leggere ingredienti e passi; non viene conservato.</li>
+  </ul>
+
+  <h2>Dove stanno i dati</h2>
+  <p>I dati online sono conservati da <a href="https://supabase.com/privacy" rel="noopener">Supabase</a> su server in Irlanda, nell'Unione Europea, con collegamenti cifrati. Supabase agisce per conto dell'app e non usa i dati per altri scopi. Le regole del database fanno sì che ogni persona veda solo i dati del proprio spazio di casa, e possa modificare solo i propri dati personali.</p>
+
+  <h2>Per quanto tempo</h2>
+  <p>Finché tieni l'account. Quando lo cancelli, i dati vengono tolti subito dal database; eventuali copie di sicurezza del fornitore spariscono entro pochi giorni.</p>
+
+  <h2>Cancellare l'account e i dati</h2>
+  <p>Nell'app: <b>Tu → Livello → Cancella account</b>. Spariscono il tuo account, le tue ricette, i voti, le raccolte, le foto e i dati su quel telefono. Se sei l'ultima persona dello spazio di casa, sparisce anche lo spazio. Prima puoi scaricare un backup da <b>Tu → Livello → Backup dei dati</b>.</p>
+
+  <h2>I tuoi diritti</h2>
+  <p>Puoi chiedere in qualsiasi momento di vedere, correggere, scaricare o cancellare i tuoi dati, o opporti al loro uso, scrivendo all'indirizzo sopra. Puoi anche rivolgerti al Garante per la protezione dei dati personali (<a href="https://www.garanteprivacy.it" rel="noopener">garanteprivacy.it</a>).</p>
+
+  <h2>Minori</h2>
+  <p>L'app non è pensata per chi ha meno di 14 anni.</p>
+
+  <h2>Cookie e tracciamenti</h2>
+  <p>Nessun cookie pubblicitario o di statistica. L'app salva sul telefono solo quello che le serve per funzionare (i tuoi dati, l'accesso e le preferenze come il tema).</p>
+
+  <h2>Cambiamenti</h2>
+  <p>Se questa pagina cambia in modo importante, lo diremo nell'app.</p>
+
+  <p class="muted small"><a href="./">Torna all'app</a> · <a href="presentazione.html">Cos'è Cosa si cena</a></p>
+</main>
+</body>
+</html>

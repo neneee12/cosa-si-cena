@@ -378,3 +378,117 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;f
 .cpy code{flex:1;min-width:0;overflow-wrap:anywhere;font-size:12px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
 .btn.lk{width:40px;min-width:40px;padding:0;display:grid;place-items:center;flex:none}
 .btn.lk svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+
+/* ---------- Rifinitura da App Store (dicembre 2026) ---------- */
+/* Tema chiaro: stessi colori della sera, su carta chiara. Lo sceglie tema.js (automatico = come l'iPhone). */
+:root[data-theme="light"]{
+  --bg:#f6f4fa; --surface:#ffffff; --surface2:#efecf5; --ink:#231e33; --muted:#6a6280; --line:#e2ddeb; --track:#ebe7f2;
+  --accent:#1f8a72; --accent-ink:#ffffff; --soft:#dcf2eb;
+  --ticket:#a8760a; --ticket-ink:#5d4300; --ticket-soft:#fbf1d6;
+  --own:#5f50c4; --own-soft:#ebe8fb; --warn:#c0503a; --warn-soft:#fbe7e1;
+  --shadow:0 1px 2px rgba(35,30,51,.07),0 4px 14px rgba(35,30,51,.04);
+  color-scheme:light
+}
+:root[data-theme="light"] .hero{background:linear-gradient(160deg,#ece8fb,var(--surface) 65%)}
+:root[data-theme="light"] .seg button[aria-pressed="true"]{background:var(--ink);color:#fff}
+:root[data-theme="light"] .ticket{border-color:#ecd9a6}
+:root[data-theme="light"] .ticket .bar{background:#ecd9a6}
+:root[data-theme="light"] input[type=date]{color-scheme:light}
+:root[data-theme="light"] .pill.of{background:var(--own-soft);color:var(--own)}
+:root[data-theme="light"] .yearbtn{background:linear-gradient(135deg,#e8e3fb,#d9f1ea);color:var(--ink)}
+:root[data-theme="light"] .ov{background:rgba(35,30,51,.35)}
+:root[data-theme="light"] .btn.mic.on{color:#fff}
+:root[data-theme="light"] .fab{color:#fff}
+
+/* Bottoni che rispondono al tocco */
+.btn,.chip,.seg button,.rc,.colc,.rowbtn,.qb,.day,.tabs button{transition:transform .12s ease,background-color .15s ease,border-color .15s ease}
+.btn:active,.chip:active,.seg button:active,.rc:active,.colc:active,.rowbtn:active,.qb:active,.day:active{transform:scale(.97)}
+
+/* Animazioni leggere: schede, fogli, benvenuto */
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes sheetUp{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+@keyframes dim{from{background-color:transparent}}
+main.enter{animation:fadeUp .22s ease-out}
+.ov.enter{animation:dim .2s ease-out}
+.ov.enter .sheet{animation:sheetUp .26s cubic-bezier(.2,.8,.2,1)}
+.wel .in.enter{animation:fadeUp .3s ease-out}
+
+/* Festa quando si segna "cucinato" */
+.party{position:fixed;left:50%;top:55%;width:0;height:0;z-index:95;pointer-events:none}
+.party i{position:absolute;width:9px;height:14px;border-radius:3px;opacity:0;animation:boom 1.25s cubic-bezier(.15,.7,.3,1) forwards}
+.party i.o{width:10px;height:10px;border-radius:50%}
+@keyframes boom{0%{opacity:1;transform:translate(0,0) rotate(0) scale(.6)}70%{opacity:1}100%{opacity:0;transform:translate(var(--x),calc(var(--y) + 160px)) rotate(var(--r)) scale(1)}}
+
+/* Copertine grandi delle ricette */
+.cover{position:relative;margin:-20px calc(-1 * max(16px,env(safe-area-inset-left,0px))) 0;height:220px;border-radius:24px 24px 0 0;overflow:hidden;display:flex;align-items:flex-end;flex:none}
+.cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cover::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(15,11,25,.35),transparent 30%,transparent 45%,rgba(15,11,25,.82))}
+.cover .cvt{position:relative;z-index:1;padding:16px max(16px,env(safe-area-inset-left,0px));color:#fff;display:flex;flex-direction:column;gap:3px}
+.cover .cvt h2{margin:0;font-size:24px;line-height:1.15;font-weight:700;letter-spacing:-.015em;color:#fff;text-wrap:balance}
+.cover .cvt span{font-size:13px;opacity:.85}
+.cover .cvx{position:absolute;top:12px;right:12px;z-index:2;background:rgba(20,16,32,.55);color:#fff;border-color:transparent;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.cover .cvart{position:absolute;right:18px;top:42px;width:150px;height:150px;opacity:.55;transform:rotate(-10deg)}
+.cover .cvart svg{width:100%;height:100%;fill:currentColor;stroke:currentColor}
+.cover .cvdots{position:absolute;inset:0;background-image:radial-gradient(currentColor 1.2px,transparent 1.3px);background-size:18px 18px;opacity:.12}
+.cv-y{background:linear-gradient(135deg,#f2cd76,#e0a95a);color:#fff7df}
+.cv-l{background:linear-gradient(135deg,#b3a8f2,#7d70d6);color:#efebff}
+.cv-c{background:linear-gradient(135deg,#ef9a86,#d0705f);color:#ffe9e3}
+.cv-m{background:linear-gradient(135deg,#74d3bd,#3fa58d);color:#e4fbf5}
+.cv-n{background:linear-gradient(135deg,#6d6390,#3d3560);color:#e7e2f5}
+.rc .art{height:96px}
+.rc .art:not(.ph){background-image:radial-gradient(currentColor 1px,transparent 1.1px);background-size:14px 14px}
+.rc .art.ph{height:120px}
+.heroph{aspect-ratio:16/9;margin:2px 0}
+
+/* Stati vuoti */
+.nada{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:14px 10px 8px}
+.nada svg{width:76px;height:76px;fill:none;stroke:var(--muted);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;margin-bottom:4px}
+.nada svg .a{stroke:var(--accent)}
+.nada b{font-size:15.5px}
+.nada p{margin:0;color:var(--muted);font-size:13.5px;max-width:34ch}
+.nada .btn{margin-top:6px}
+.empty .nada{padding:24px 8px}
+
+/* Statistiche del mese */
+.month .mbig{margin:0;font-size:15px;color:var(--muted)}
+.month .mbig b{font-size:34px;font-weight:700;letter-spacing:-.02em;color:var(--ink);margin-right:2px}
+.month .msave{margin:0;font-size:14.5px}
+.month .msave b{color:var(--accent)}
+.mgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.mgrid div{background:var(--surface2);border-radius:var(--r-sm);padding:10px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.mgrid b{font-size:18px;font-weight:650}
+.mgrid span{font-size:12px;color:var(--muted);line-height:1.25}
+
+/* Prima apertura */
+#welcome .wel{position:fixed;inset:0;z-index:90;background:var(--bg);overflow-y:auto;display:flex;justify-content:center;padding:calc(24px + env(safe-area-inset-top,0px)) max(20px,env(safe-area-inset-left,0px)) calc(20px + env(safe-area-inset-bottom,0px))}
+.wel .in{width:100%;max-width:420px;display:flex;flex-direction:column;gap:16px;min-height:100%}
+.wel h1{margin:0;font-size:30px;font-weight:750;letter-spacing:-.025em}
+.wel .lead{margin:0;color:var(--muted);font-size:16px;line-height:1.45}
+.wlogo{width:96px;height:96px;border-radius:24px;box-shadow:0 10px 30px rgba(20,14,40,.35);margin-top:8vh}
+.wfeat{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:14px}
+.wfeat li{display:flex;gap:12px;align-items:flex-start}
+.wfeat li>span:last-child{display:flex;flex-direction:column;gap:2px}
+.wfeat li>span:last-child span{color:var(--muted);font-size:14px}
+.wic{width:40px;height:40px;border-radius:12px;background:var(--soft);display:grid;place-items:center;flex:none}
+.wic svg{width:22px;height:22px;fill:none;stroke:var(--accent);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.wbig{width:72px;height:72px;border-radius:22px;background:var(--own-soft);display:grid;place-items:center;margin-top:6vh}
+.wbig svg{width:40px;height:40px;fill:none;stroke:var(--own);stroke-width:1.8;stroke-linecap:round}
+.wel .chips{display:flex;flex-wrap:wrap;gap:8px}
+.wel .chip.yes{background:var(--soft);border-color:var(--accent);color:var(--accent)}
+.wel .chip.no{background:var(--warn-soft);border-color:var(--warn);color:var(--warn);text-decoration:line-through}
+.wfoot{margin-top:auto;display:flex;justify-content:space-between;align-items:center;gap:10px;padding-top:12px}
+.dots{display:flex;gap:6px}
+.dots i{width:7px;height:7px;border-radius:50%;background:var(--line);transition:width .2s,background-color .2s}
+.dots i.on{width:20px;border-radius:4px;background:var(--accent)}
+
+/* Accesso: logo vero */
+.auth .logo.img{background:none;width:72px;height:72px;border-radius:18px;overflow:hidden;box-shadow:0 6px 20px rgba(20,14,40,.3)}
+.auth .logo.img img{width:100%;height:100%;display:block}
+
+/* Cancellare l'account */
+.warnbox{border-color:var(--warn);background:var(--warn-soft);box-shadow:none}
+.btn.warn{background:var(--warn);border-color:var(--warn);color:#fff}
+
+@media (prefers-reduced-motion:reduce){main.enter,.ov.enter,.ov.enter .sheet,.wel .in.enter{animation:none}.btn,.chip,.seg button,.rc,.colc,.rowbtn,.qb,.day{transition:none}}
+.wel h1:focus{outline:none}
+.cover img.ph{max-height:none;border-radius:0}
