@@ -133,6 +133,21 @@ const X = '"><img class=pwn src=x>\'<b class=pwn>';
   await x.click('.rc[data-rid="c_evil"]').catch(() => {}); await wait(200); pw += await x.$$eval('.pwn', a => a.length);
   ok(pw === 0, 'nessun testo “cattivo” diventa HTML (' + pw + ' trovati)');
 
+  // 10b) Password dimenticata con codice: niente link da aprire, il codice si scrive nell'app
+  let R = await device({ fake: true, welcomed: true }); await R.goto(base);
+  await R.click('[data-auth="tosignup"]'); await R.fill('.auth input[name="email"]', 'reset@casa.it'); await R.fill('.auth input[name="password"]', 'vecchia123');
+  await R.click('.auth button[type="submit"]'); await R.waitForSelector('[data-auth="create"]'); await R.click('[data-auth="logout"]'); await R.waitForSelector('[data-auth="toreset"]');
+  await R.click('[data-auth="toreset"]'); await R.fill('form[data-auth="reset"] input[name="email"]', 'reset@casa.it'); await R.click('form[data-auth="reset"] button');
+  await R.waitForSelector('form[data-auth="code"]');
+  ok(/reset@casa\.it/.test(await R.textContent('.auth')) && await R.getAttribute('form[data-auth="code"] input[name="code"]', 'autocomplete') === 'one-time-code', 'dopo l\'email chiede il codice (l\'iPhone lo propone dalla posta)');
+  await R.fill('form[data-auth="code"] input[name="code"]', '000000'); await R.fill('form[data-auth="code"] input[name="password"]', 'nuovissima9'); await R.click('form[data-auth="code"] button');
+  await R.waitForFunction(() => /sbagliato o scaduto/.test(document.querySelector('#authmsg').textContent));
+  ok(true, 'codice sbagliato: lo dice chiaramente');
+  await R.click('[data-auth="resend"]'); await R.waitForFunction(() => /ultima mail/.test(document.querySelector('#authmsg').textContent));
+  await R.fill('form[data-auth="code"] input[name="code"]', '482 913'); await R.click('form[data-auth="code"] button');
+  await R.waitForSelector('[data-auth="create"]');
+  ok(F.db.users['reset@casa.it'].password === 'nuovissima9', 'codice giusto: password cambiata e si entra');
+
   // 11) Pagine pubbliche
   for (const pg of ['presentazione.html', 'privacy.html']) {
     const w = await device(); const r = await w.goto('http://localhost:8779/' + pg);
