@@ -1,0 +1,36 @@
+// Nell'app iPhone la foto la legge Apple Vision (plugin LeggiTesto): niente tesseract, niente download.
+const { chromium, devices } = require(process.env.PW || 'playwright');
+const http = require('http'), fs = require('fs'), path = require('path');
+const F = require('./fake-supabase.js');
+const root = path.resolve(__dirname, '..');
+const APP = '/' + (process.env.APPDIR || 'v4') + '/index.html';
+const types = { '.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.png':'image/png' };
+const srv = http.createServer((q, r) => { const p = path.join(root, decodeURIComponent(q.url.split('?')[0]));
+  fs.readFile(p, (e, d) => { if (e) { r.writeHead(404); r.end(); return } r.writeHead(200, {'content-type': types[path.extname(p)]||'application/octet-stream'}); r.end(d) }) });
+const NATIVE = `window.__ocrCalls=0;window.Capacitor={isNativePlatform:()=>true,isPluginAvailable:n=>n==="LeggiTesto",Plugins:{LeggiTesto:{leggi:o=>{window.__ocrCalls++;window.__ocrLen=o.image.length;return Promise.resolve({text:"Torta della nonna\\nIngredienti:\\n200 g farina\\n100 g zucchero\\n2 uova\\nPreparazione:\\n1. Mescola tutto.\\n2. Cuoci 40 minuti.",confidence:92})}}}};`;
+(async () => {
+  await new Promise(r => srv.listen(8781, r));
+  const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
+  let fail = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); if (!c) fail++ }; const errs = [];
+  const ctx = await browser.newContext({ ...devices['iPhone 13'] });
+  await ctx.exposeFunction('fakeDb', async s => JSON.stringify(await F.handle(JSON.parse(s)))); await ctx.addInitScript(F.FAKE); await ctx.addInitScript(NATIVE); await ctx.addInitScript(() => { try { localStorage.setItem('cosasicena.welcomed', '1') } catch (e) {} });
+  const reqs = []; const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('request', q => reqs.push(q.url()));
+  await p.goto('http://localhost:8781' + APP);
+  const loc = await p.$('[data-auth="local"]'); if (loc) await loc.click();
+  await p.click('.tabs [data-v="ricette"]'); await p.click('[data-act="newrecipe"]');
+  ok(!(await p.$('[data-act="scanhint"]')), 'nell\'app il pulsante “scansiona” non serve più');
+  ok(/scritto a mano/.test(await p.textContent('.sheet')), 'e dice che legge anche la scrittura a mano');
+  const img = Buffer.from((await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 800; c.height = 600; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 800, 600); return c.toDataURL('image/png') })).split(',')[1], 'base64');
+  const t0 = Date.now();
+  await p.setInputFiles('#impocr', { name: 'q.png', mimeType: 'image/png', buffer: img });
+  await p.waitForFunction(() => document.querySelector('form[data-form="recipe"]').n.value !== '', null, { timeout: 10000 });
+  const ms = Date.now() - t0;
+  const f = await p.evaluate(() => { const f = document.querySelector('form[data-form="recipe"]'); return { n: f.n.value, i: f.i.value } });
+  ok(f.n === 'Torta della nonna' && /200 g farina/.test(f.i), 'la ricetta letta da Vision compila il modulo');
+  ok(ms < 3000, 'in poco tempo: ' + ms + ' ms');
+  ok(await p.evaluate(() => window.__ocrCalls) === 1 && await p.evaluate(() => window.__ocrLen) > 1000, 'chiama il plugin una volta, con la foto');
+  ok(!reqs.some(u => /tesseract|traineddata/.test(u)), 'non scarica tesseract');
+  ok(errs.length === 0, 'nessun errore JavaScript' + (errs.length ? ': ' + errs.join(' | ') : ''));
+  await browser.close(); srv.close();
+  console.log(fail ? fail + ' prove fallite' : 'Tutte le prove passate'); process.exit(fail ? 1 : 0);
+})();

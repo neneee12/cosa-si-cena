@@ -210,8 +210,14 @@ function shrinkTo(file,max){return new Promise(function(ok,ko){var fr=new FileRe
     im.onload=function(){var sc=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.max(1,Math.round(im.width*sc));c.height=Math.max(1,Math.round(im.height*sc));
       c.getContext("2d").drawImage(im,0,0,c.width,c.height);ok(c)};im.src=String(fr.result)};fr.readAsDataURL(file)})}
 var ocrW=null,ocrProg=null;
-function ocrReady(){return!!ocrW}
-function ocrText(file,onp){ocrProg=onp||null;
+/* Nell'app iPhone il testo lo legge Apple Vision (plugin nativo LeggiTesto): veloce, gratis, anche scritto a mano. Sul sito resta tesseract. */
+function nativeOcr(){try{var C=window.Capacitor;return C&&C.isNativePlatform&&C.isNativePlatform()&&C.isPluginAvailable&&C.isPluginAvailable("LeggiTesto")&&C.Plugins&&C.Plugins.LeggiTesto||null}catch(e){return null}}
+function ocrReady(){return!!ocrW||!!nativeOcr()}
+/* Il lettore si prepara mentre scegli la foto, così quando arriva è già pronto. */
+function ocrWarm(){if(ocrW||nativeOcr())return;loadScript(absUrl("vendor/ocr/tesseract.min.js")).then(function(){if(!ocrW)ocrW=Tesseract.createWorker("ita",1,{workerPath:absUrl("vendor/ocr/worker.min.js"),corePath:absUrl("vendor/ocr/"),langPath:absUrl("vendor/ocr"),
+  logger:function(m){if(ocrProg&&m&&m.status==="recognizing text")ocrProg(m.progress||0)}}).catch(function(e){ocrW=null;throw e})}).catch(function(){})}
+function ocrText(file,onp){ocrProg=onp||null;var nat=nativeOcr();
+  if(nat)return shrinkTo(file,2400).then(function(cv){if(onp)onp(.3);return nat.leggi({image:cv.toDataURL("image/jpeg",.9).split(",")[1]})}).then(function(r){ocrConf=r&&typeof r.confidence==="number"?r.confidence:100;if(onp)onp(1);return String(r&&r.text||"")});
   return loadScript(absUrl("vendor/ocr/tesseract.min.js")).then(function(){
     if(!ocrW)ocrW=Tesseract.createWorker("ita",1,{workerPath:absUrl("vendor/ocr/worker.min.js"),corePath:absUrl("vendor/ocr/"),langPath:absUrl("vendor/ocr"),
       logger:function(m){if(ocrProg&&m&&m.status==="recognizing text")ocrProg(m.progress||0)}}).catch(function(e){ocrW=null;throw e});
@@ -803,7 +809,7 @@ function parseSteps(txt){return txt.split(/\n/).map(function(l){return l.trim()}
 var SAMPLE=null,SAMPLE_IMG="";
 function impBox(){
   return'<div class="card stack"><h3>Importa da un sito</h3><p class="hint" style="margin:0">Incolla il link di una ricetta (GialloZafferano, Cucchiaio d\'argento, un blog...): leggo nome, ingredienti e passi.</p><div class="row"><input type="url" id="implink" inputmode="url" autocapitalize="off" placeholder="https://..." style="flex:1;min-width:0"><button type="button" class="btn p" data-act="implink">Leggi</button></div></div>'+
-    '<div class="card stack"><h3>Da una foto</h3><p class="hint" style="margin:0">Un libro, una rivista, uno screenshot: leggo il testo stampato dalla foto, sul telefono e gratis. Per un quaderno scritto a mano usa il pulsante qui sotto: lo legge l\'iPhone, gratis.</p><label class="btn" style="cursor:pointer">Scegli o scatta una foto<input type="file" id="impocr" accept="image/*" style="display:none"></label><button type="button" class="btn" data-act="scanhint">Scrittura a mano: scansiona con l\'iPhone</button></div>'+
+    '<div class="card stack"><h3>Da una foto</h3><p class="hint" style="margin:0">'+(nativeOcr()?"Un libro, uno screenshot o il quaderno scritto a mano: legge l\'iPhone, gratis e in un attimo.":"Un libro, una rivista, uno screenshot: leggo il testo stampato dalla foto, sul telefono e gratis. Per un quaderno scritto a mano usa il pulsante qui sotto: lo legge l\'iPhone, gratis.")+'</p><label class="btn" style="cursor:pointer">Scegli o scatta una foto<input type="file" id="impocr" accept="image/*" style="display:none"></label>'+(nativeOcr()?"":'<button type="button" class="btn" data-act="scanhint">Scrittura a mano: scansiona con l\'iPhone</button>')+'</div>'+
     '<div class="card stack"><h3>Importa da Instagram o da un testo</h3><p class="hint" style="margin:0">Apri il post su Instagram, copia la didascalia (tieni premuto sul testo e scegli Copia) e incollala qui sotto. Il sito riconosce da solo ingredienti e passaggi, senza usare Claude.</p><textarea id="imp" rows="5" placeholder="Incolla qui la didascalia o il testo della ricetta"></textarea><div class="row"><button type="button" class="btn p" data-act="importfree">Compila (gratis)</button></div>'+(SAMPLE?'<details><summary class="small muted" style="cursor:pointer;min-height:36px">Testo disordinato o solo uno screenshot?</summary><div class="stack" style="margin-top:8px"><p class="hint" style="margin:0">Claude legge meglio i testi confusi e le immagini, ma usa il tuo utilizzo di Claude.</p>'+(SAMPLE_IMG?'<label class="f">Screenshot (facoltativo)<input type="file" id="impf" accept="'+esc(SAMPLE_IMG)+'"></label>':"")+'<div class="row"><button type="button" class="btn" data-act="import">Compila con Claude</button></div></div></details>':"")+'<p id="impst" class="small muted" style="margin:0" role="status"></p></div>'}
 /*PARSER-START*/
 var UNITS={kg:"kg",g:"g",gr:"g",grammi:"g",grammo:"g",ml:"ml",cl:"cl",l:"l",lt:"l",litro:"l",litri:"l",cucchiaio:"cucch.",cucchiai:"cucch.",cucchiaino:"cucch.",cucchiaini:"cucch.",spicchio:"spicchi",spicchi:"spicchi",mazzetto:"mazzetto",mazzetti:"mazzetto",barattolo:"bar.",barattoli:"bar.",lattina:"bar.",lattine:"bar."};
@@ -1279,6 +1285,7 @@ document.addEventListener("change",function(e){
   if(e.target&&e.target.id==="bkfile"&&e.target.files&&e.target.files[0]){var fr=new FileReader();fr.onload=function(){bkApply(String(fr.result))};fr.readAsText(e.target.files[0]);e.target.value=""}});
 document.addEventListener("toggle",function(e){if(e.target&&e.target.id==="plist")priceOpen=e.target.open;if(e.target&&e.target.id==="aisl")aislOpen=e.target.open},true);
 document.addEventListener("click",function(e){
+  var lb=e.target.closest&&e.target.closest("label");if(lb&&lb.querySelector("#impocr,#frrcpt,#frprod"))ocrWarm();
   var el=e.target.closest("[data-act]");if(!el)return;
   if(el.dataset.bd&&e.target!==el)return;
   var a=el.dataset.act,v=el.dataset.v,i=el.dataset.i!=null?Number(el.dataset.i):null,w=state.week;

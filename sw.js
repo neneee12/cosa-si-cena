@@ -4,7 +4,7 @@
    - Librerie, icone e immagini (vendor/, icons/): non cambiano mai a parità di VERSION, quindi si leggono solo dalla copia
      (niente download ripetuti a ogni apertura, meno dati sul telefono).
    Quando cambi i file dell'app, aumenta VERSION: le copie vecchie vengono cancellate. */
-var VERSION = "cosasicena-2026-12-15-codice-1";
+var VERSION = "cosasicena-2026-12-15-vision-1";
 var FILES = [
   "./", "index.html", "styles.css", "app.js", "sync.js", "config.js", "tema.js", "vendor/supabase-2.120.0.js", "manifest.webmanifest",
   "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png", "icons/logo.svg", "icons/favicon-32.png",
