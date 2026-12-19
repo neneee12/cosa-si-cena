@@ -1,0 +1,22 @@
+{
+  "name": "cosa-si-cena-android",
+  "private": true,
+  "description": "App Android di Cosa si cena: la stessa web app impacchettata con Capacitor.",
+  "scripts": {
+    "web": "node scripts/copia-web.js",
+    "sync": "node scripts/copia-web.js && cap sync android"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.2.0",
+    "@capacitor/app": "9.0.2",
+    "@capacitor/core": "9.2.0",
+    "@capacitor/local-notifications": "9.0.0",
+    "@capacitor/share": "9.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.0"
+  }
+}

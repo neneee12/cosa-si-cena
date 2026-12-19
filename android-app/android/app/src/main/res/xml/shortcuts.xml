@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="stasera" android:enabled="true" android:icon="@drawable/sc_stasera"
+        android:shortcutShortLabel="@string/sc_stasera" android:shortcutLongLabel="@string/sc_stasera_lungo">
+        <intent android:action="android.intent.action.VIEW" android:data="cosasicena://stasera"
+            android:targetPackage="com.neneee12.cosasicena" android:targetClass="com.neneee12.cosasicena.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="aggiungi" android:enabled="true" android:icon="@drawable/sc_spesa"
+        android:shortcutShortLabel="@string/sc_spesa" android:shortcutLongLabel="@string/sc_spesa_lungo">
+        <intent android:action="android.intent.action.VIEW" android:data="cosasicena://aggiungi"
+            android:targetPackage="com.neneee12.cosasicena" android:targetClass="com.neneee12.cosasicena.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="adesso" android:enabled="true" android:icon="@drawable/sc_adesso"
+        android:shortcutShortLabel="@string/sc_adesso" android:shortcutLongLabel="@string/sc_adesso_lungo">
+        <intent android:action="android.intent.action.VIEW" android:data="cosasicena://adesso"
+            android:targetPackage="com.neneee12.cosasicena" android:targetClass="com.neneee12.cosasicena.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="piano" android:enabled="true" android:icon="@drawable/sc_piano"
+        android:shortcutShortLabel="@string/sc_piano" android:shortcutLongLabel="@string/sc_piano_lungo">
+        <intent android:action="android.intent.action.VIEW" android:data="cosasicena://piano"
+            android:targetPackage="com.neneee12.cosasicena" android:targetClass="com.neneee12.cosasicena.MainActivity" />
+    </shortcut>
+</shortcuts>

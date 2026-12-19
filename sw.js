@@ -6,7 +6,7 @@
    Quando cambi i file dell'app, aumenta VERSION: le copie vecchie vengono cancellate. */
 var VERSION = "cosasicena-2026-12-19-condividi-1";
 var FILES = [
-  "./", "index.html", "styles.css", "app.js", "sync.js", "config.js", "tema.js", "vendor/supabase-2.120.0.js", "manifest.webmanifest",
+  "./", "index.html", "styles.css", "app.js", "sync.js", "config.js", "tema.js", "nativo.js", "vendor/supabase-2.120.0.js", "manifest.webmanifest",
   "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png", "icons/logo.svg", "icons/favicon-32.png",
   "privacy.html", "presentazione.html"
 ];

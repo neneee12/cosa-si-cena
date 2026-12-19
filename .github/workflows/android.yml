@@ -1,0 +1,67 @@
+# App Android di Cosa si cena, compilata sui server di GitHub (gratis, perché il repository è pubblico).
+# - A ogni modifica dell'app: compila un APK di prova (da installare a mano sul telefono) e l'AAB per Google Play.
+#   Si scaricano da Actions → App Android → l'ultima esecuzione → "Artifacts".
+# - L'AAB è firmato solo se ci sono i 4 segreti della chiave di caricamento (vedi android-app/LEGGIMI.md).
+name: App Android
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, "claude/**"]
+    paths: ["android-app/**", "index.html", "app.js", "sync.js", "styles.css", "config.js", "tema.js", "nativo.js", "vendor/**", "icons/**", ".github/workflows/android.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: android-app
+    env:
+      VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - name: Copia la web app nel progetto Android
+        run: npm run sync
+      - name: Chiave di caricamento (se c'è)
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_B64" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+          else
+            echo "Nessuna chiave: l'AAB non sarà firmato (va bene per le prove)."
+          fi
+      - name: Compila APK di prova e AAB per Google Play
+        working-directory: android-app/android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon assembleDebug bundleRelease
+      - name: Cancella la chiave
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cosa-si-cena-apk-prova
+          path: android-app/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cosa-si-cena-aab-google-play
+          path: android-app/android/app/build/outputs/bundle/release/*.aab
+          retention-days: 30

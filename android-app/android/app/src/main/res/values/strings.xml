@@ -1,0 +1,19 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Cosa si cena</string>
+    <string name="title_activity_main">Cosa si cena</string>
+    <string name="package_name">com.neneee12.cosasicena</string>
+    <string name="custom_url_scheme">cosasicena</string>
+    <string name="condividi_titolo">Salva in Cosa si cena</string>
+    <string name="widget_descrizione">La cena di stasera e l\'ora per cominciare</string>
+    <string name="widget_spesa">+ Spesa</string>
+    <string name="widget_spesa_desc">Aggiungi alla spesa</string>
+    <string name="sc_stasera">Stasera</string>
+    <string name="sc_stasera_lungo">Cosa si cena stasera</string>
+    <string name="sc_spesa">Spesa</string>
+    <string name="sc_spesa_lungo">Aggiungi alla spesa</string>
+    <string name="sc_adesso">Cucino adesso</string>
+    <string name="sc_adesso_lungo">Cosa cucino adesso?</string>
+    <string name="sc_piano">Settimana</string>
+    <string name="sc_piano_lungo">Prepara la settimana</string>
+</resources>
