@@ -1081,6 +1081,8 @@ function renderOv(){
       (ov.photo?'<img class="ph" alt="Foto del piatto" src="'+ov.photo+'">':"")+
       '<div class="row"><label class="btn sm" style="cursor:pointer">'+(ov.photo?"Cambia foto":"Aggiungi foto")+'<input type="file" id="rphoto" accept="image/*" style="display:none"></label>'+(ov.photo?'<button class="btn sm g" data-act="rphotodel">Togli foto</button>':"")+'</div>'+
       '<p class="hint" style="margin:0">'+(online()?"Le foto si salvano online: le vede anche chi è in casa con te.":"Le foto restano su questo dispositivo: non finiscono nel backup.")+'</p><button class="btn p big" data-act="rsave">Salva</button>'+(ov.key.split("|")[1].charAt(0)==="x"&&state.memories[ov.key]?'<button class="btn sm g" data-act="rdel">Togli dal diario</button>':"")}
+  else if(ov.type==="sharelink"){
+    h='<div class="row sb"><h2 style="margin:0">Condividi la ricetta</h2><button class="btn sm" data-act="closeov">Chiudi</button></div><p class="small muted" style="margin:0">Copia questo link e mandalo a chi vuoi: aprendolo vede '+esc(ov.title)+' e può salvarla tra le sue.</p><textarea id="slurl" rows="4" readonly style="font-size:13px">'+esc(ov.url)+'</textarea><button type="button" class="btn p" data-act="slsel">Copia il link</button>'}
   else if(ov.type==="shared"){var sr=ov.r;
     h='<div class="row sb"><h2 style="margin:0">'+esc(sr.name)+'</h2><button class="btn sm" data-act="closeov">Chiudi</button></div><p class="small muted" style="margin:0">Ricetta arrivata con un link. Se ti piace, salvala tra le tue.</p><div class="row"><span class="pill">'+sr.t+' min</span><span class="pill">≈ '+eur(rcost(sr))+'</span></div><h3>Ingredienti per 2</h3>'+ingrHtml(sr)+'<h3>Passi</h3><ol style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px">'+sr.steps.map(function(x){return'<li>'+esc(x.x)+(x.m?' <span class="pill">'+x.m+' min</span>':"")+'</li>'}).join("")+'</ol><button class="btn p big" data-act="savshared">Salva tra le mie ricette</button>'}
   else if(ov.type==="anno"){h=yearHtml()}
@@ -1099,7 +1101,7 @@ function renderOv(){
   var was=!!el.firstChild;el.innerHTML='<div class="ov"'+(ov.type==="edit"||ov.type==="rate"||ov.type==="col"||ov.type==="plan"?"":' data-act="closeov" data-bd="1"')+'><div class="sheet" role="dialog" aria-modal="true">'+h+'</div></div>';if(!was)animIn(el.firstChild)}
 function b64u(t){return btoa(unescape(encodeURIComponent(t))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}
 function unb64u(t){t=t.replace(/-/g,"+").replace(/_/g,"/");while(t.length%4)t+="=";return decodeURIComponent(escape(atob(t)))}
-function shareUrl(r){var base=location.origin+location.pathname;
+function shareUrl(r){var base=appBase();
   if(r.id.indexOf("c_")!==0)return base+"#ricetta="+encodeURIComponent(r.id);
   var o={n:r.name,t:r.t,b:r.base,g:r.tags,i:r.ings.map(function(g){return[g.n,g.q,g.u,g.a,g.p]}),s:r.steps.map(function(x){return x.m?[x.x,x.m]:[x.x]})};
   return base+"#r1="+b64u(JSON.stringify(o))}
@@ -1268,7 +1270,17 @@ function planHtml(){var w=state.week,cost=0,meat=0,out=0,cap=weeklyCap(),h='<div
   return h}
 function planRoll(){var w=state.week,idx=[];w.dinners.forEach(function(d,i){if(d.mode==="cook"&&!ov.lock[i]){d.rid=null;idx.push(i)}});idx.forEach(function(i){swapOne(i,"d")})}
 /* Scorciatoie per iPhone: Condividi, Siri e Comandi Rapidi aprono l'app con un link. */
-function appBase(){return location.origin+location.pathname}
+/* Nell'app per iPhone/Android l'indirizzo è capacitor://localhost: i link da mandare agli altri devono puntare al sito. */
+var PUBLIC_URL="https://neneee12.github.io/cosa-si-cena/";
+function isNativeApp(){try{var C=window.Capacitor;return!!(C&&C.isNativePlatform&&C.isNativePlatform())}catch(e){return false}}
+function appBase(){return isNativeApp()||!/^https?:$/.test(location.protocol)?PUBLIC_URL:location.origin+location.pathname}
+function shareLink(title,url){
+  function copy(){if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(url).then(function(){toast("Link copiato: incollalo dove vuoi.")},show);else show()}
+  function show(){ov={type:"sharelink",title:title,url:url,back:ov&&ov.type==="recipe"?ov.rid:null};renderOv()}
+  var C=window.Capacitor,SP=isNativeApp()&&C.Plugins&&C.Plugins.Share;
+  if(SP&&SP.share){SP.share({title:title,text:"Ricetta: "+title,url:url,dialogTitle:"Condividi la ricetta"}).catch(function(e){if(!/cancel/i.test(String(e&&e.message||e)))copy()});return}
+  if(navigator.share){navigator.share({title:title,text:"Ricetta: "+title,url:url}).catch(function(e){if(!e||e.name!=="AbortError")copy()});return}
+  copy()}
 function viewShortcuts(){var b=appBase();
   function sc(t,say,steps,use){return'<section class="card stack"><h2 style="margin:0">'+t+'</h2>'+(say?'<p class="small muted" style="margin:0">'+say+'</p>':"")+'<ol class="steps">'+steps.map(function(s){return"<li>"+s+"</li>"}).join("")+'</ol>'+(use?'<p class="hint" style="margin:0">'+use+'</p>':"")+'</section>'}
   function cp(u){return'<span class="cpy"><code>'+esc(u)+'</code><button class="btn sm g" data-act="copy" data-v="'+esc(u)+'">Copia</button></span>'}
@@ -1361,10 +1373,8 @@ document.addEventListener("click",function(e){
     case"ics":var tx0=icsText();if(!tx0){toast("Non ci sono cene da cucinare (da te) nei prossimi giorni.");break}
       var bl=new Blob([tx0],{type:"text/calendar"}),ua0=document.createElement("a");ua0.href=URL.createObjectURL(bl);ua0.download="cene-della-settimana.ics";document.body.appendChild(ua0);ua0.click();setTimeout(function(){URL.revokeObjectURL(ua0.href);ua0.remove()},2000);
       toast("Apri il file e tocca “Aggiungi tutto”: il calendario ti avvisa nel pomeriggio.");break;
-    case"rshare":var rs0=recipe(el.dataset.rid);if(!rs0)break;var su=shareUrl(rs0);
-      if(navigator.share){navigator.share({title:rs0.name,text:"Ricetta: "+rs0.name,url:su}).catch(function(){})}
-      else if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(su).then(function(){toast("Link copiato: mandalo a chi vuoi.")},function(){prompt("Copia il link",su)})}
-      else toast(su);break;
+    case"rshare":var rs0=recipe(el.dataset.rid);if(!rs0)break;shareLink(rs0.name,shareUrl(rs0));break;
+    case"slsel":var sl=$("#slurl");if(sl){sl.focus();sl.select();try{sl.setSelectionRange(0,99999)}catch(z){}try{if(document.execCommand("copy"))toast("Link copiato.")}catch(z){}}break;
     case"savshared":var nr0=clone(ov.r);state.custom.push(nr0);rmW(nr0.id).st="prova";syncCustom(state.custom);ov={type:"recipe",rid:nr0.id};touch();renderOv();renderMain();toast("Salvata tra le tue, come “Da provare”.");break;
     case"anno":ov={type:"anno",y:new Date().getFullYear()};renderOv();break;
     case"quick":ov={type:"quick",sec:""};renderOv();break;
@@ -1402,7 +1412,7 @@ document.addEventListener("click",function(e){
     case"clear":w.dinners.forEach(function(d){d.rid=null});w.checked={};touch();renderMain();break;
     case"pick":ov={type:"pick",i:i,k:el.dataset.k||"d",q:""};renderOv();break;
     case"pickset":var ps=slotOf(ov.k||"d",ov.i);ps.rid=el.dataset.rid;ps.mode="cook";ov=null;touch();renderOv();renderMain();break;
-    case"closeov":if(ov&&ov.type==="plan")w.dinners=ov.bk;if(ov&&ov.back&&(ov.type==="rate"||ov.type==="col")){ov={type:"recipe",rid:ov.back};renderOv();break}ov=null;renderOv();if(pending){var p=pending;pending=null;adopt(p.r);if(p.cb)p.cb()}break;
+    case"closeov":if(ov&&ov.type==="plan")w.dinners=ov.bk;if(ov&&ov.back&&(ov.type==="rate"||ov.type==="col"||ov.type==="sharelink")){ov={type:"recipe",rid:ov.back};renderOv();break}ov=null;renderOv();if(pending){var p=pending;pending=null;adopt(p.r);if(p.cb)p.cb()}break;
     case"recipe":ov={type:"recipe",rid:el.dataset.rid};renderOv();break;
     case"ingr":ov={type:"ingr",rid:el.dataset.rid};renderOv();break;
     case"cook":startCook(el.dataset.rid,el.dataset.k);break;
@@ -1537,8 +1547,9 @@ var h0="";try{h0=location.hash.slice(1)}catch(e){}
 if(HASHES.indexOf(h0)>-1)goHash(h0);
 renderAll();
 initDb();
-if(!openFromHash())routeFromLink();
-if(welcomeNeeded()){if(firstRun)welcomeStart();else try{localStorage.setItem(WK,"1")}catch(e){}}
+var fromLink=openFromHash();if(!fromLink)routeFromLink();
+/* Chi arriva con il link di una ricetta la vede subito: il benvenuto arriva la volta dopo. */
+if(welcomeNeeded()&&!(fromLink&&ov)){if(firstRun)welcomeStart();else try{localStorage.setItem(WK,"1")}catch(e){}}
 /* Installazione offline: registra il service worker (solo su https o localhost). */
 if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost")){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})});
   /* Versione nuova installata: si ricarica la prossima volta che l'app va in secondo piano, mai mentre la stai usando. */
