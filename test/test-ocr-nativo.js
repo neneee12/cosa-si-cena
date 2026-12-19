@@ -7,7 +7,7 @@ const APP = '/' + (process.env.APPDIR || 'v4') + '/index.html';
 const types = { '.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.png':'image/png' };
 const srv = http.createServer((q, r) => { const p = path.join(root, decodeURIComponent(q.url.split('?')[0]));
   fs.readFile(p, (e, d) => { if (e) { r.writeHead(404); r.end(); return } r.writeHead(200, {'content-type': types[path.extname(p)]||'application/octet-stream'}); r.end(d) }) });
-const NATIVE = `window.__ocrCalls=0;window.Capacitor={isNativePlatform:()=>true,isPluginAvailable:n=>n==="LeggiTesto",Plugins:{LeggiTesto:{leggi:o=>{window.__ocrCalls++;window.__ocrLen=o.image.length;return Promise.resolve({text:"Torta della nonna\\nIngredienti:\\n200 g farina\\n100 g zucchero\\n2 uova\\nPreparazione:\\n1. Mescola tutto.\\n2. Cuoci 40 minuti.",confidence:92})}}}};`;
+const NATIVE = `window.__ocrCalls=0;window.Capacitor={isNativePlatform:()=>true,isPluginAvailable:n=>n==="LeggiTesto",Plugins:{LeggiTesto:{leggi:o=>{window.__ocrCalls++;window.__ocrLen=o.image.length;if(window.__pages&&window.__pages.length)return Promise.resolve(window.__pages.shift());return Promise.resolve({text:"Torta della nonna\\nIngredienti:\\n200 g farina\\n100 g zucchero\\n2 uova\\nPreparazione:\\n1. Mescola tutto.\\n2. Cuoci 40 minuti.",confidence:92})}}}};`;
 (async () => {
   await new Promise(r => srv.listen(8781, r));
   const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
@@ -30,6 +30,17 @@ const NATIVE = `window.__ocrCalls=0;window.Capacitor={isNativePlatform:()=>true,
   ok(ms < 3000, 'in poco tempo: ' + ms + ' ms');
   ok(await p.evaluate(() => window.__ocrCalls) === 1 && await p.evaluate(() => window.__ocrLen) > 1000, 'chiama il plugin una volta, con la foto');
   ok(!reqs.some(u => /tesseract|traineddata/.test(u)), 'non scarica tesseract');
+  // Pagina di libro fotografata di lato e su due colonne: la prima lettura è brutta, si gira la foto; le righe di Vision arrivano mescolate tra le colonne.
+  const t = require(require('path').join(__dirname,'casi-foto.js')).libro.split('\n'), L = [{ text: t[0], x: .05, y: .03, w: .6, h: .03 }, { text: t[1], x: .05, y: .07, w: .85, h: .02 }];
+  t.slice(2, 16).forEach((l, i) => L.push({ text: l, x: .05, y: .12 + i * .025, w: .38, h: .02 })); t.slice(16).forEach((l, i) => L.push({ text: l, x: .52, y: .121 + i * .025, w: .40, h: .02 }));
+  L.sort((a, b) => a.y - b.y || a.x - b.x);
+  await p.evaluate(L => { window.__pages = [{ text: 'xx ;; ii', confidence: 18 }, { text: L.map(l => l.text).join('\n'), confidence: 91, lines: L }] }, L);
+  await p.click('.sheet [data-act="closeov"]'); await p.click('[data-act="newrecipe"]');
+  await p.setInputFiles('#impocr', { name: 'lato.png', mimeType: 'image/png', buffer: img });
+  await p.waitForFunction(() => document.querySelector('form[data-form="recipe"]').n.value !== '', null, { timeout: 10000 });
+  const g = await p.evaluate(() => { const f = document.querySelector('form[data-form="recipe"]'); return { n: f.n.value, i: f.i.value, s: f.s.value } });
+  ok(await p.evaluate(() => window.__ocrCalls) === 3, 'foto di lato: la rilegge girata');
+  ok(g.n === 'Fondant al cioccolato amaro' && /125 g cioccolato fondente/.test(g.i) && /^Spezzettate/.test(g.s) && /Capovolgete/.test(g.s), 'due colonne: prima ingredienti e passi a sinistra, poi la destra (' + g.s.split('\n').length + ' passi)');
   ok(errs.length === 0, 'nessun errore JavaScript' + (errs.length ? ': ' + errs.join(' | ') : ''));
   await browser.close(); srv.close();
   console.log(fail ? fail + ' prove fallite' : 'Tutte le prove passate'); process.exit(fail ? 1 : 0);

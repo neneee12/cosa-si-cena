@@ -216,12 +216,46 @@ function ocrReady(){return!!ocrW||!!nativeOcr()}
 /* Il lettore si prepara mentre scegli la foto, così quando arriva è già pronto. */
 function ocrWarm(){if(ocrW||nativeOcr())return;loadScript(absUrl("vendor/ocr/tesseract.min.js")).then(function(){if(!ocrW)ocrW=Tesseract.createWorker("ita",1,{workerPath:absUrl("vendor/ocr/worker.min.js"),corePath:absUrl("vendor/ocr/"),langPath:absUrl("vendor/ocr"),
   logger:function(m){if(ocrProg&&m&&m.status==="recognizing text")ocrProg(m.progress||0)}}).catch(function(e){ocrW=null;throw e})}).catch(function(){})}
+/* Ruota una foto di 90° o 270°: le pagine fotografate di lato si leggono solo dritte. */
+function rotCanvas(cv,deg){var c=document.createElement("canvas");c.width=cv.height;c.height=cv.width;var g=c.getContext("2d");g.translate(c.width/2,c.height/2);g.rotate(deg*Math.PI/180);g.drawImage(cv,-cv.width/2,-cv.height/2);return c}
+/* Pagine su due colonne: si leggono prima tutta la colonna di sinistra, poi quella di destra.
+   it = righe o parole con riquadro {t,x0,y0,x1,y1}; un titolo che passa sopra le colonne divide la pagina in fasce. */
+function layoutText(it){
+  it=it.filter(function(w){return w.t&&/[a-zà-ù0-9]/i.test(w.t)});if(it.length<6)return null;
+  var hs=it.map(function(w){return w.y1-w.y0}).sort(function(a,b){return a-b}),h=hs[hs.length>>1]||.01;
+  var L=Math.min.apply(null,it.map(function(w){return w.x0})),R=Math.max.apply(null,it.map(function(w){return w.x1})),W=R-L,N=400;
+  function rows(list){var s=list.slice().sort(function(a,b){return(a.y0+a.y1)-(b.y0+b.y1)}),out=[];
+    s.forEach(function(w){var cy=(w.y0+w.y1)/2,r=out[out.length-1];if(r&&Math.abs(cy-r.cy)<h*.6){r.w.push(w);r.cy=(r.cy*(r.w.length-1)+cy)/r.w.length}else out.push({cy:cy,w:[w]})});
+    out.forEach(function(r){r.w.sort(function(a,b){return a.x0-b.x0})});return out}
+  var all=rows(it),cov=[];for(var k=0;k<=N;k++)cov.push(0);
+  it.forEach(function(w){for(var x=Math.floor((w.x0-L)/W*N);x<=Math.ceil((w.x1-L)/W*N)&&x<=N;x++)cov[x]++});
+  var lim=Math.max(2,Math.round(it.length*.12)),gaps=[],st=-1;
+  for(var x=0;x<=N;x++){if(cov[x]<=lim){if(st<0)st=x}else if(st>-1){if(x-st>=N*.015&&st>N*.2&&x<N*.8)gaps.push([L+st/N*W,L+x/N*W]);st=-1}}
+  if(!gaps.length)return null;
+  var cuts=gaps.map(function(g){return(g[0]+g[1])/2});
+  function col(w){var cx=(w.x0+w.x1)/2,k=0;while(k<cuts.length&&cx>cuts[k])k++;return k}
+  function crosses(w){return gaps.some(function(g){return w.x0<g[0]&&w.x1>g[1]})}
+  var out=[],band=[];
+  function flush(){for(var k=0;k<=cuts.length;k++)rows(band.filter(function(w){return col(w)===k})).forEach(function(r){out.push(r.w.map(function(w){return w.t}).join(" "))});band=[]}
+  all.forEach(function(r){if(r.w.some(crosses)){flush();out.push(r.w.map(function(w){return w.t}).join(" "))}else band=band.concat(r.w)});
+  flush();return out.join("\n")}
+/* Legge il testo di una foto. Nell'app per iPhone legge Apple Vision, sul sito tesseract.
+   Se la foto si legge male prova anche girata di lato e tiene la lettura migliore. */
 function ocrText(file,onp){ocrProg=onp||null;var nat=nativeOcr();
-  if(nat)return shrinkTo(file,2400).then(function(cv){if(onp)onp(.3);return nat.leggi({image:cv.toDataURL("image/jpeg",.9).split(",")[1]})}).then(function(r){ocrConf=r&&typeof r.confidence==="number"?r.confidence:100;if(onp)onp(1);return String(r&&r.text||"")});
-  return loadScript(absUrl("vendor/ocr/tesseract.min.js")).then(function(){
+  function once(cv){
+    if(nat)return nat.leggi({image:cv.toDataURL("image/jpeg",.9).split(",")[1]}).then(function(r){
+      var c=r&&typeof r.confidence==="number"?r.confidence:100,t=String(r&&r.text||"");
+      if(r&&Array.isArray(r.lines)&&r.lines.length){var lt=layoutText(r.lines.map(function(l){return{t:String(l.text||""),x0:+l.x,y0:+l.y,x1:+l.x+(+l.w),y1:+l.y+(+l.h)}}));if(lt)t=lt}
+      return{c:c,t:t}});
+    return ocrW.then(function(w){return w.recognize(cv)}).then(function(r){return{c:r&&r.data&&typeof r.data.confidence==="number"?r.data.confidence:100,t:String(r&&r.data&&r.data.text||"")}})}
+  function best(cv){return once(cv).then(function(a){if(a.c>=55)return a;
+    return once(rotCanvas(cv,90)).then(function(b){if(b.c>=55&&b.c>a.c)return b;
+      return once(rotCanvas(cv,270)).then(function(c){return[a,b,c].sort(function(x,y){return y.c-x.c})[0]})})})}
+  var prep=nat?shrinkTo(file,2400):loadScript(absUrl("vendor/ocr/tesseract.min.js")).then(function(){
     if(!ocrW)ocrW=Tesseract.createWorker("ita",1,{workerPath:absUrl("vendor/ocr/worker.min.js"),corePath:absUrl("vendor/ocr/"),langPath:absUrl("vendor/ocr"),
       logger:function(m){if(ocrProg&&m&&m.status==="recognizing text")ocrProg(m.progress||0)}}).catch(function(e){ocrW=null;throw e});
-    return Promise.all([ocrW,shrinkTo(file,1800)])}).then(function(x){return x[0].recognize(x[1])}).then(function(r){ocrConf=r&&r.data&&typeof r.data.confidence==="number"?r.data.confidence:100;return String(r&&r.data&&r.data.text||"")})}
+    return Promise.all([ocrW,shrinkTo(file,1800)]).then(function(x){return x[1]})});
+  return prep.then(function(cv){if(nat&&onp)onp(.3);return best(cv)}).then(function(r){ocrConf=r.c;if(onp)onp(1);return r.t})}
 var ocrConf=100;
 var LIVETXT="Per la scrittura a mano usa l'iPhone: tocca la casella qui sotto e scegli “Scansiona testo”, oppure apri la foto in Foto, tieni premuto sul testo e copialo qui.";
 var bcReady=false;
@@ -839,34 +873,41 @@ function fmtN(n){return String(Math.round(n*100)/100).replace(".",",")}
 function ingFromLine(l,scale){
   l=normQty(l.replace(/(\d+)\s+(\d+)\s*\/\s*(\d+)/g,function(m,a,b,c){return String(Number(a)+b/c)})).replace(/\(.*?\)/g,"").replace(/\s+/g," ").trim().replace(/[;,:.]+$/,"");
   if(!l||/:$/.test(l)||l.length>80)return null;
-  l=l.replace(/^(un|uno|una|due|tre|a|an)\s+(pizzico|filo|goccio|po|pinch|dash|splash|drizzle)\s+(?:di|of)\s+/i,"");
+  l=l.replace(/^(un|uno|una|due|tre|a|an)\s+(pizzico|filo|goccio|po|pinch|dash|splash|drizzle)\s+(?:di|of)\s+/i,"").replace(/^(mezz[oa]|1\/2)\s+/i,"0,5 ").replace(/^(\d+(?:[.,]\d+)?)\s*[-–]\s*\d+(?:[.,]\d+)?\b/,"$1").replace(/\b(dop|igp|bio)\b/ig,"").replace(/\s+(raso|rasi|colmo|colmi|abbondante)$/i,"");
   var q=0,u="",n=l,m=/^(\d+(?:[.,]\d+)?)\s*([a-zà-ù.]+)?\s+(?:di\s+|of\s+|d')?(.+)$/i.exec(l);
   if(m){q=parseFloat(m[1].replace(",","."));var uu=(m[2]||"").toLowerCase().replace(/\.$/,"");
     if(uu&&CONV[uu]){u=CONV[uu][0];q=q*CONV[uu][1];n=m[3];convUsed=true}else if(uu&&UNITS[uu]){u=UNITS[uu];n=m[3]}else{n=(m[2]?m[2]+" ":"")+m[3]}}
   else{
-    var m2=/^(.+?)\s*[:\-–,]?\s*(\d+(?:[.,]\d+)?)\s*(kg|g|gr|grammi|ml|cl|l|lt|litri?)?$/i.exec(l);
+    var m2=/^(.+?)\s*[:\-–,]?\s*(\d+(?:[.,]\d+)?)\s*(kg|g|gr|grammi|ml|cl|l|lt|litri?|cucchia[io]n?[oi]|spicchi?o?|mazzett[oi])?$/i.exec(l);
     if(m2&&!/^\d/.test(l)){n=m2[1];q=parseFloat(m2[2].replace(",","."));var u2=(m2[3]||"").toLowerCase();u=u2?UNITS[u2]:""}
     else if(/^\d+(?:[.,]\d+)?$/.test(l))return null}
-  n=n.replace(/,.*$/,"").replace(/\b(large|medium|small|fresh|chopped|diced|sliced|minced|grated|peeled|ripe|boneless|skinless|finely|roughly|heavy)\b/ig,"").replace(/\s*\bto taste\b/ig,"").replace(/\s+/g," ").replace(/\s*\bq\.?\s?b\.?\b/ig,"").replace(/^[\s.:,;\-]+|[\s:,;\-]+$/g,"").trim();
+  n=n.replace(/,.*$/,"").replace(/\s*\+.*$/,"").replace(/\b(large|medium|small|fresh|chopped|diced|sliced|minced|grated|peeled|ripe|boneless|skinless|finely|roughly|heavy)\b/ig,"").replace(/\s*\bto taste\b/ig,"").replace(/\s+/g," ").replace(/\s*\bq\.?\s?b\.?\b/ig,"").replace(/^[\s.:,;\-]+|[\s:,;\-]+$/g,"").trim();
   if(!n)return null;
   if(PANTRY.test(n)&&!(q&&/^(g|ml|l|cl)$/.test(u)))return null;
   if(u==="cl"){q*=10;u="ml"}
   if(q&&scale&&scale!==1){q=q*scale;if(!u)q=q>=.75?Math.max(1,Math.round(q)):.5}
   if(!q)return trName(n);
+  if((u==="g"||u==="ml")&&q>=10)q=Math.round(q);
   return fmtN(q)+(u?" "+u:"")+" "+trName(n)}
 /* Titoli da blog: "Carbonara: ricetta originale cremosissima" → "Carbonara". */
-function cleanTitle(t){t=String(t||"").replace(/\s*[|–—-]\s*(giallozafferano|cucchiaio|blog|ricette?|fatto in casa da benedetta|misya|cookist|tavolartegusto|salepepe)\b.*$/i,"").replace(/\s+https?:\/\/\S*/g,"").trim();
+function cleanTitle(t){t=String(t||"").replace(/\s+https?:\/\/\S*/g,"").replace(/\s*[|–—-]\s*(giallozafferano|cucchiaio|blog|ricette?|fatto in casa da benedetta|misya|cookist|tavolartegusto|salepepe)\b.*$/i,"").replace(/\s+[|–—-]\s+[^|–—-]{2,40}\.(it|com|net|org|eu)$/i,"").trim();
   var m=/^(.{3,60}?)\s*[:|–—-]\s+(.*)$/.exec(t);if(m&&/ricett|originale|facile|veloce|perfett|passo|cremos|segret|trucch|infallibil|della nonna romana|tradizional/i.test(m[2]))t=m[1];
-  t=t.replace(/\s+(ricetta\s+)?(originale|facile|veloce|perfetta|passo passo|cremosissim[ao])(\s+.*)?$/i,"").trim();
-  return t}
-/* Passi da siti e blog: via presentazioni, chiacchiere e consigli in fondo. */
-var CHAT=/fatemi sapere|nei commenti|spero (di|vi|che)|seguit[ei]mi|iscriviti|link in bio|alla prossima|a casa mia|vi aspetto|lasciate? un|condividete|metti(te)? (un )?like|se vi (è piaciuta|piace)|la vera [^.]* proprio come/i;
+  t=t.replace(/^(la |una )?ricetta (perfetta |originale )?(del|della|dello|dei|degli|delle|di|per)\s+/i,"").replace(/^(il|la|lo|i|gli|le)\s+(?=[a-zà-ù])/i,"").replace(/^l'(?=[a-zà-ù])/i,"");
+  var adj=/(?:\s*,|\s+e|\s+ed)?\s+(ricetta\s+)?(originale|facile|veloce|perfett[ao]|passo passo|cremosissim[ao]|soffice|sofficissim[ao]|golos[ao]|semplice|light|infallibile|della tradizione|fatt[ao] in casa)$/i,k=0;
+  while(adj.test(t)&&k++<5){var t2=t.replace(adj,"").trim();if(t2.length<3)break;t=t2}
+  return t?t.charAt(0).toUpperCase()+t.slice(1):t}
+var CHAT=/provate?la e fatemi|fatemi sapere|nei commenti|spero (di|vi|che)|seguit[ei]mi|iscriviti|link in bio|alla prossima|a casa mia|vi aspetto|lasciate? un|condividete|metti(te)? (un )?like|se vi (è piaciuta|piace)|la vera [^.]* proprio come/i;
+/* Fine ricetta: "La pasta è pronta per scaldare il cuore..." non è un passo. */
+var DONE=/^(e |ed )?(la|il|lo|i|gli|le|ecco|ed ecco|ora|adesso)\b[^.!?]*\s(è|sono) pront[oaie]\b/i;
 function cleanSteps(a){
-  a=a.map(function(x){return String(x||"").replace(/([.!?])\s+/g,"$1\n").split("\n").filter(function(z){return!CHAT.test(z)}).join(" ").trim()}).filter(Boolean);
+  a=a.reduce(function(o,x){x=String(x||"");if(/\D[.!]\s*\d{1,2}\.\s*\S/.test(x)&&/^\s*1\.\s/.test(x))return o.concat(x.split(/\s*(?:^|(?<=[.!]))\s*\d{1,2}\.\s+/));return o.concat([x])},[]);
+  a=a.map(function(x){return String(x||"").replace(/(\S)(\s+\d{1,2})+\s+(?=[.,;:])/g,"$1").replace(/(\s\d{1,2}){1,3}(?=\s+e\s+(poi|quindi|infine)\b)/g,"").replace(/\s+([.,;:])/g,"$1").replace(/^\s*\d{1,2}\.\s+/,"")}).map(function(x){return x.replace(/([.!?])\s+/g,"$1\n").split("\n").filter(function(z){return!CHAT.test(z)}).join(" ").trim()}).filter(function(x){return x.length>3});
+  if(a.length&&/^(ecco come|ecco|come fare|come preparare|per preparare)[^:.?]{0,80}:\s*\S/i.test(a[0])){a[0]=a[0].replace(/^[^:]*:\s*/,"");a[0]=a[0].charAt(0).toUpperCase()+a[0].slice(1)}
   if(a.length>2&&(/\?/.test(a[0])||/^(come (fare|preparare|si prepara)|questa ricetta|la ricetta|ecco )/i.test(a[0])))a.shift();
   var end=-1;a.forEach(function(x,i){if(end<0&&/(^|\s)(è|e'|sarà) pront[oa]\b|\bsono pront[ie]\b/i.test(x))end=i});
   if(end<0)a.forEach(function(x,i){if(end<0&&i>=a.length/2&&/\b(servite|servitel[aoie]|impiattate|portate in tavola)\b/i.test(x))end=i});
   if(end>-1&&end<a.length-1)a=a.slice(0,end+1);
+  a=a.map(function(x){return x.replace(/([.!?])\s+/g,"$1\n").split("\n").filter(function(z){return!DONE.test(z.trim())}).join(" ").trim()});
   return a.filter(function(x){return x.length>3}).slice(0,25)}
 function guessTipo(nm,ings){var all=(nm+" "+ings.join(" ")).toLowerCase();
   if(/risott|\briso\b|\brice\b|carnaroli|arborio/.test(nm.toLowerCase()))return"riso";
@@ -880,33 +921,37 @@ function fromStructured(d){convUsed=false;var notes=[],y=/(\d+)/.exec(d.yield||"
   var ings=(d.ingredients||[]).map(function(l){return ingFromLine(cleanLine(String(l)),scale)}).filter(Boolean).slice(0,40);
   var st=cleanSteps(d.steps||[]),tsum=0;
   var stepsOut=st.map(function(x){var m=/(\d+)\s*(?:[-–]\s*\d+\s*)?(minuti|minuto|minutes?|mins?\b|')/i.exec(x),mm=m?Number(m[1]):0;if(mm>0&&mm<=180){tsum+=mm;return x+" | "+mm}return x});
-  var nm=cleanTitle(d.name||""),lc=(nm+" "+ings.join(" ")).toLowerCase(),minuti=d.minutes>0?Math.max(5,Math.min(180,d.minutes)):Math.max(5,Math.min(180,tsum>0?tsum+10:30));
+  var nm=cleanTitle(d.name||""),lc=(nm+" "+ings.join(" ")).toLowerCase().replace(/brodo di carne|dado di carne/g,"brodo"),minuti=d.minutes>0?Math.max(5,Math.min(180,d.minutes)):Math.max(5,Math.min(180,tsum>0?tsum+10:30));
   if(!(d.minutes>0))notes.push("Il tempo totale è una stima.");if(convUsed)notes.push("Ho convertito le misure inglesi: controllale.");
   return{notes:notes,d:{nome:nm,minuti:minuti,tipo:guessTipo(nm,ings),costo:null,
     pesce:/pesce|salmon|merluzz|tonno|gamber|baccal|orata|branzin|calamar|cozze|vongol|acciug/.test(lc),
     carne:/\bcarne\b|pollo|manzo|maiale|pancett|guancial|salsicc|prosciutt|vitello|tacchino|macinato|speck|bresaol|mortadell/.test(lc),
     legumi:/legumi|ceci|lenticchi|fagioli|piselli|fave|borlott/.test(lc),uova:/\buova\b|\buovo\b|tuorl|album/.test(lc),
     ingredienti:ings.join("\n"),passi:stepsOut.join("\n")}}}
+/* Dopo i passi, sui siti arrivano tempo, vino, pulsanti Condividi, firma e commenti. */
+var STOPSEC=/^(tempo (totale|di preparazione|di cottura)|vino abbinato|abbinamento|condividi|share\b|#|tag:|questo articolo|nessun commento|\d+ commenti|lascia un commento|commenti\b|leggi anche|potrebbe interessarti|ti potrebbe|articoli correlati|ricette correlate|iscriviti|newsletter|seguici|continua a leggere|pubblicit|ultimi articoli|potrebbero interessarti|conservazione\b|consigli\b|curiosit|note\b|varianti?\b)/i;
+var NSTEP=/^\d{1,2}\s*[.)]?\s+[A-ZÀ-Ý][a-zà-ù']*(ate|ete|ite|are|ere|ire)\b/;
+var VERB=/^[a-zà-ù']{2,}(are|ere|ire|ate|ete|ite)\b/i;
 function parseText(txt){
   convUsed=false;var notes=[],raw=txt.split(/\r?\n/).map(function(l){return l.trim()}).filter(function(l){return l&&!/^[#@.·\s]+$/.test(l)});
-  raw=raw.filter(function(l){return!/^(#|@)/.test(l)&&!/^(seguimi|salva|condividi|metti like|link in bio|tagga|follow me|save this|share this)/i.test(l)});
+  raw=raw.map(function(l){return/^#\s?\S/.test(l)?"tag:":l}).filter(function(l){return!/^@/.test(l)&&!/^(seguimi|salva|condividi|metti like|link in bio|tagga|follow me|save this|share this)/i.test(l)});
   /* Le foto spezzano le frasi su più righe: si riattaccano prima di leggere. */
-  var j0=[],mode="",anyNum=raw.some(function(l){return/^\d+\s*[.)]\s+\S/.test(l)});
-  raw.forEach(function(l){var c=cleanLine(l);if(!c)return;var num=/^\d+\s*[.)]\s+\S/.test(l),prev=j0[j0.length-1],hd=IH.test(c)||PH.test(c);
+  var j0=[],mode="",anyNum=raw.some(function(l){return/^\d+\s*[.)]\s+\S/.test(l)||NSTEP.test(l)});
+  raw.forEach(function(l){var c=cleanLine(l),ns=NSTEP.test(l);if(ns)c=l.replace(/^\d{1,2}\s*[.)]?\s+/,"");if(!c)return;var num=/^\d+\s*[.)]\s+\S/.test(l)||ns,prev=j0[j0.length-1],hd=IH.test(c)||PH.test(c);
     var join=false;
     if(prev&&!num&&!hd&&!/^https?:/i.test(c)&&!/^https?:/i.test(prev.t)&&!IH.test(prev.t)&&!PH.test(prev.t)){
       if(/^(q\.?\s?b\.?|qb)$/i.test(c)||/^(grattugiat|tritat|sminuzzat|fus|tagliat|sbucciat|lessat)[oaie]$/i.test(c)||(/^(di|del|della|e|d')\b/i.test(c)&&!/\d/.test(c)&&c.length<30))join=true;
       else if(mode==="step")join=(anyNum&&prev.num)||(!/[.!?:;]$/.test(prev.t)&&/^([a-zà-ù]|\d+\s*(minut|or[ae]|gradi|°))/.test(c));
       else if(mode!=="ing")join=/^[a-zà-ù]/.test(c)&&!/[.!?:;]$/.test(prev.t)&&prev.t.length>28&&!/^\d/.test(prev.t)}
-    if(IH.test(c))mode="ing";else if(PH.test(c))mode="step";
+    if(IH.test(c))mode="ing";else if(PH.test(c)||ns)mode="step";
     if(join){prev.t+=" "+c;return}
-    j0.push({t:c,num:num||(prev&&prev.num&&join)})});
-  var lines=j0.map(function(x){return x.t}),all=lines.join(" ");
+    j0.push({t:c,num:num||(prev&&prev.num&&join),ns:ns})});
+  var lines=j0.map(function(x){return x.t}),all=lines.join(" "),nsAt=-1;j0.forEach(function(x,i){if(nsAt<0&&x.ns)nsAt=i});
   var ih=-1,ph=-1;lines.forEach(function(l,i){if(ih<0&&IH.test(l))ih=i;else if(ph<0&&PH.test(l)&&(ih<0||i>ih))ph=i});
   var sv=/(?:per|x|dosi per)\s*(\d+)\s*(?:persone|porzioni|pers\.?|p\b)|(\d+)\s*(?:porzioni|servings?)|serves\s*(\d+)|(?:for|serving)\s*(\d+)\s*(?:people|persons|servings)/i.exec(all),N=sv?Number(sv.slice(1).filter(Boolean)[0]):0,scale=1;
   if(N>0&&N!==2){scale=2/N;notes.push("Ho adattato le quantità da "+N+" a 2 persone.")}
   var title="";for(var i=0;i<lines.length;i++){if(IH.test(lines[i])||PH.test(lines[i])||(lines[i].match(/[a-zà-ù]/gi)||[]).length<4||/^(pagina|pag\.?|p\.)\s*\d+$/i.test(lines[i]))continue;title=lines[i];break}
-  title=title.replace(/[:!]+$/,"").split(/[.!?]\s/)[0].replace(/[\s,\-–]+(pront[oaie]|fatt[oaie]|ricetta)\s+in\s+\d+.*$/i,"").replace(/[\s,\-–]+in\s+\d+\s*(min|minuti)\b.*$/i,"").slice(0,70).trim();
+  var tparts=title.replace(/[:!]+$/,"").split(/[.!?]\s/);title=(tparts.length>1&&tparts[0].split(/\s+/).length<=2&&tparts[1].length>6?tparts[1]:tparts[0]).replace(/[\s,\-–]+(pront[oaie]|fatt[oaie]|ricetta)\s+in\s+\d+.*$/i,"").replace(/[\s,\-–]+in\s+\d+\s*(min|minuti)\b.*$/i,"").slice(0,70).trim();
   if(title&&title===title.toUpperCase())title=title.charAt(0)+title.slice(1).toLowerCase();
   title=cleanTitle(title);
   var ingRaw=[],stepRaw=[];
@@ -914,12 +959,20 @@ function parseText(txt){
     var inl=lines[ih].replace(IH,"").replace(/^[^:]*:/,"").trim();
     if(inl&&/,/.test(inl))inl.split(/,\s*/).forEach(function(x){ingRaw.push(x)});
     var end=ph>ih?ph:lines.length;
-    for(var j=ih+1;j<end;j++){var L=lines[j];if(ph<0&&ingRaw.length&&(L.length>70||/[.!?]\s+[A-ZÀ-Ý]/.test(L))){end=j;break}ingRaw.push(L)}
-    stepRaw=lines.slice(ph>-1?ph+1:end);
+    if(ph<0&&nsAt>ih)end=nsAt;
+    for(var j=ih+1;j<end;j++){var L=lines[j];if(/^\d+\s*k?cal\b|\bk?cal\s*\/|calorie/i.test(L))continue;if(ph<0&&ingRaw.length&&(L.length>70||/[.!?]\s+[A-ZÀ-Ý]/.test(L))){end=j;break}ingRaw.push(L)}
+    if(ingRaw.some(function(x){return/[•·▪]/.test(x)}))ingRaw=ingRaw.join(" ").split(/\s*[•·▪]\s*/).filter(function(x){return x.trim()});
+    stepRaw=lines.slice(ph>-1?ph+1:end).filter(function(x){return!/^\d{1,3}$/.test(x)});
+    var se=-1;stepRaw.forEach(function(l,k){if(se<0&&STOPSEC.test(l))se=k});if(se>-1)stepRaw=stepRaw.slice(0,se);
     if(ph>-1){var rem=lines[ph].replace(PH,"").replace(/^[\s:.\-]+/,"");if(rem)stepRaw.unshift(rem)}
   }else{
     notes.push("Non ho trovato la parte ingredienti: ho cercato le quantità nel testo.");
-    lines.forEach(function(l,i){if(l===title)return;if((/^\d/.test(l)||/\d+\s*(kg|g|gr|ml|l|cl)\.?$|\bq\.?\s?b\.?$/i.test(l))&&l.length<=60&&!/[.!?]$/.test(l)&&!/^(per|dosi|tempo|pronto|cottura)\b/i.test(l))ingRaw.push(l);else if(l.length>25&&!PH.test(l))stepRaw.push(l)});
+    var ti=-1,qn=0,fv=-1;lines.forEach(function(l,i){if(ti<0&&cleanTitle(l).toLowerCase()===title.toLowerCase())ti=i});
+    for(var q2=ti+1;q2<lines.length;q2++){var L2=lines[q2];if(/^\d/.test(L2)||/\d+\s*(kg|g|gr|ml|l|cl)\.?$/i.test(L2))qn++;else if(qn>=2&&VERB.test(L2)&&L2.length>=10){fv=q2;break}}
+    if(fv>-1&&ph<0){
+      lines.slice(ti+1,fv).forEach(function(l){if(!/^(per|dosi|tempo|pronto|cottura)\b/i.test(l)&&l.length<=60)ingRaw.push(l)});
+      lines.slice(fv).forEach(function(l){if(VERB.test(l)||!stepRaw.length||/[.!?]$/.test(stepRaw[stepRaw.length-1]))stepRaw.push(l);else stepRaw[stepRaw.length-1]+=" "+l});
+    }else lines.forEach(function(l,i){if(i===ti||l===title)return;if((/^\d/.test(l)||/\d+\s*(kg|g|gr|ml|l|cl)\.?$|\bq\.?\s?b\.?$/i.test(l))&&l.length<=60&&!/[.!?]$/.test(l)&&!/^(per|dosi|tempo|pronto|cottura)\b/i.test(l))ingRaw.push(l);else if(l.length>25&&!PH.test(l))stepRaw.push(l)});
     if(ph>-1){stepRaw=lines.slice(ph+1);var rem2=lines[ph].replace(PH,"").replace(/^[\s:.\-]+/,"");if(rem2)stepRaw.unshift(rem2)}
     if(!stepRaw.length){stepRaw=all.replace(/([.!?])\s+/g,"$1\n").split("\n").map(function(x){return x.trim()}).filter(Boolean).slice(1)}
     if(!ingRaw.length){var rx=/(\d+(?:[.,]\d+)?)\s*(kg|g|gr|ml|l|cucchiai|cucchiaio|cucchiaini|cucchiaino)?\s+(?:di\s+|d')?([a-z\u00e0-\u00f9]{3,})/gi,mm2;
@@ -937,9 +990,10 @@ function parseText(txt){
     if(m)mm=Number(m[1]);else if(h)mm=Number(h[1])*60;
     if(mm>0&&mm<=180){tsum+=mm;return x+" | "+mm}return x});
   if(!stepsOut.length)notes.push("Non ho trovato i passaggi.");
-  var tm=/(?:tempo|totale|total time|ready in|cook time|prep time|pront[oaie] in|in soli)[^\d]{0,15}(\d+)\s*(?:min|minuti|minutes|')/i.exec(all),minuti=tm?Number(tm[1]):(tsum>0?tsum+10:30);
+  var tm=/(?:tempo|totale|total time|ready in|cook time|prep time|pront[oaie] in|in soli)[^\d]{0,15}(\d+)\s*(?:min|minuti|minutes|')/i.exec(all),minuti=tm?Number(tm[1]):(tsum>0?Math.max(tsum+10,20):30);
   minuti=Math.max(5,Math.min(180,minuti));if(!tm)notes.push("Il tempo totale è una stima.");
-  var lc=all.toLowerCase(),tipo=guessTipo(title,ings);
+  var tipo=guessTipo(title,ings),lc=(title+" "+ings.join(" ")+" "+stepsOut.join(" ")).toLowerCase().replace(/brodo di carne|dado di carne/g,"brodo");
+  if(!tm&&tipo==="riso")minuti=Math.max(minuti,30);
   return{notes:notes,d:{nome:title,minuti:minuti,tipo:tipo,costo:null,
     pesce:/pesce|salmon|merluzz|tonno|gamber|baccal|orata|branzin|calamar|cozze|\bfish\b|\bcod\b|\btuna\b|shrimp|prawn|seafood/.test(lc),
     carne:/\bcarne\b|pollo|manzo|maiale|pancett|guancial|salsicc|prosciutt|vitello|tacchino|macinato|speck|bresaol|mortadell|\bmeat\b|chicken|beef|pork|bacon|sausage|\bham\b|turkey|lamb/.test(lc),
@@ -1114,7 +1168,7 @@ function openFromHash(){var h="";try{h=location.hash.slice(1)}catch(e){}
   try{history.replaceState(null,"",location.pathname+"#ricette")}catch(e){}
   tab="ricette";
   if(m){var r=recipe(decodeURIComponent(m[1]));if(r)ov={type:"recipe",rid:r.id};else toast("Questa ricetta non c'è più.")}
-  else{var sr=fromShared(m1[1]);if(sr)ov={type:"shared",r:sr};else toast("Il link della ricetta non si legge: forse è stato tagliato.")}
+  else{var sr=fromShared(m1[1]);if(sr){ov={type:"shared",r:sr};document.body.classList.add("arrivo")}else toast("Il link della ricetta non si legge: forse è stato tagliato.")}
   renderMain();renderOv();return true}
 function recipeMeta(r){
   var m=rmOf(r.id),st=rStat(r),h='<div class="stack rmeta">';
@@ -1375,7 +1429,7 @@ document.addEventListener("click",function(e){
       toast("Apri il file e tocca “Aggiungi tutto”: il calendario ti avvisa nel pomeriggio.");break;
     case"rshare":var rs0=recipe(el.dataset.rid);if(!rs0)break;shareLink(rs0.name,shareUrl(rs0));break;
     case"slsel":var sl=$("#slurl");if(sl){sl.focus();sl.select();try{sl.setSelectionRange(0,99999)}catch(z){}try{if(document.execCommand("copy"))toast("Link copiato.")}catch(z){}}break;
-    case"savshared":var nr0=clone(ov.r);state.custom.push(nr0);rmW(nr0.id).st="prova";syncCustom(state.custom);ov={type:"recipe",rid:nr0.id};touch();renderOv();renderMain();toast("Salvata tra le tue, come “Da provare”.");break;
+    case"savshared":document.body.classList.remove("arrivo");var nr0=clone(ov.r);state.custom.push(nr0);rmW(nr0.id).st="prova";syncCustom(state.custom);ov={type:"recipe",rid:nr0.id};touch();renderOv();renderMain();toast("Salvata tra le tue, come “Da provare”.");break;
     case"anno":ov={type:"anno",y:new Date().getFullYear()};renderOv();break;
     case"quick":ov={type:"quick",sec:""};renderOv();break;
     case"qsec":if(v==="ricetta"){ov={type:"edit",id:null,err:""};renderOv();break}if(v==="adesso"){openNow();break}ov={type:"quick",sec:v,last:""};renderOv();setTimeout(function(){var qi=$(v==="spesa"?"#qsn":"#qfn");if(qi)qi.focus()},60);break;
@@ -1412,7 +1466,7 @@ document.addEventListener("click",function(e){
     case"clear":w.dinners.forEach(function(d){d.rid=null});w.checked={};touch();renderMain();break;
     case"pick":ov={type:"pick",i:i,k:el.dataset.k||"d",q:""};renderOv();break;
     case"pickset":var ps=slotOf(ov.k||"d",ov.i);ps.rid=el.dataset.rid;ps.mode="cook";ov=null;touch();renderOv();renderMain();break;
-    case"closeov":if(ov&&ov.type==="plan")w.dinners=ov.bk;if(ov&&ov.back&&(ov.type==="rate"||ov.type==="col"||ov.type==="sharelink")){ov={type:"recipe",rid:ov.back};renderOv();break}ov=null;renderOv();if(pending){var p=pending;pending=null;adopt(p.r);if(p.cb)p.cb()}break;
+    case"closeov":document.body.classList.remove("arrivo");if(ov&&ov.type==="plan")w.dinners=ov.bk;if(ov&&ov.back&&(ov.type==="rate"||ov.type==="col"||ov.type==="sharelink")){ov={type:"recipe",rid:ov.back};renderOv();break}ov=null;renderOv();if(pending){var p=pending;pending=null;adopt(p.r);if(p.cb)p.cb()}break;
     case"recipe":ov={type:"recipe",rid:el.dataset.rid};renderOv();break;
     case"ingr":ov={type:"ingr",rid:el.dataset.rid};renderOv();break;
     case"cook":startCook(el.dataset.rid,el.dataset.k);break;

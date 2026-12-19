@@ -509,3 +509,6 @@ main.enter{animation:fadeUp .22s ease-out}
 .impc.done .impok{display:flex;gap:12px;align-items:flex-start}
 .okic{flex:none;width:30px;height:30px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-weight:800}
 .impn{margin:4px 0 0;padding-left:18px;font-size:13px;color:var(--muted);line-height:1.4}
+
+/* Chi apre il link di una ricetta la vede subito; l'accesso arriva dopo, quando chiude o salva. */
+body.arrivo #auth{display:none}
