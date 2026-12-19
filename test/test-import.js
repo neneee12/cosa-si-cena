@@ -53,7 +53,8 @@ const draw = ({ lines, ean }) => {
   // 1) ricetta da link
   await p.click('.tabs [data-v="ricette"]'); await p.click('[data-act="newrecipe"]');
   await p.fill('#implink', URL1); await p.click('[data-act="implink"]');
-  await p.waitForFunction(() => /Fatto/.test(document.querySelector('#impst').textContent));
+  await p.waitForFunction(() => document.querySelector('#impc').classList.contains('done'));
+  ok(/Ricetta letta da giallozafferano\.it/.test(await p.textContent('#impok')) && !(await p.isVisible('#implink')), 'a lettura finita: riepilogo al posto dei campi di import');
   const F1 = await p.evaluate(() => { const f = document.querySelector('form[data-form="recipe"]'); return { n: f.n.value, t: f.t.value, i: f.i.value, s: f.s.value } });
   ok(F1.n === 'Pasta e patate', 'dal link: il nome');
   ok(/160 g pasta mista/i.test(F1.i) && /300 g patate/i.test(F1.i) && !/sale/i.test(F1.i), 'gli ingredienti, portati da 4 a 2 persone (sale tolto): ' + F1.i.replace(/\n/g, ' | '));
@@ -70,7 +71,7 @@ const draw = ({ lines, ean }) => {
   // 2) ricetta da foto
   const t0 = Date.now();
   await p.setInputFiles('#impocr', { name: 'ricetta.png', mimeType: 'image/png', buffer: await img(['Frittata di zucchine', 'Ingredienti per 2 persone:', '4 uova', '2 zucchine', '30 g parmigiano', 'Preparazione:', '1. Taglia le zucchine a rondelle.', '2. Cuocile in padella per 8 minuti.', '3. Aggiungi le uova sbattute e cuoci 6 minuti.']) });
-  await p.waitForFunction(() => /Fatto|non vedo|Non riesco/.test(document.querySelector('#impst').textContent), null, { timeout: 120000 });
+  await p.waitForFunction(() => document.querySelector('#impc').classList.contains('done') || /non vedo|Non riesco/.test(document.querySelector('#impst').textContent), null, { timeout: 120000 });
   const F2 = await p.evaluate(() => { const f = document.querySelector('form[data-form="recipe"]'); return { n: f.n.value, i: f.i.value, s: f.s.value } });
   ok(/frittata di zucchine/i.test(F2.n), 'dalla foto: il nome (' + F2.n + ', ' + Math.round((Date.now() - t0) / 1000) + ' s la prima volta)');
   ok(/4 uova/.test(F2.i) && /zucchine/.test(F2.i) && /parmigiano/.test(F2.i), 'gli ingredienti: ' + F2.i.replace(/\n/g, ' | '));

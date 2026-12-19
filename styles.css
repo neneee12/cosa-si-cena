@@ -492,3 +492,20 @@ main.enter{animation:fadeUp .22s ease-out}
 @media (prefers-reduced-motion:reduce){main.enter,.ov.enter,.ov.enter .sheet,.wel .in.enter{animation:none}.btn,.chip,.seg button,.rc,.colc,.rowbtn,.qb,.day{transition:none}}
 .wel h1:focus{outline:none}
 .cover img.ph{max-height:none;border-radius:0}
+
+/* Import ricetta: una scheda con tre modi, stato con rotellina, riepilogo quando ha finito */
+.impc .imp-p{display:none}
+.impc[data-tab="link"] .imp-p[data-p="link"],.impc[data-tab="foto"] .imp-p[data-p="foto"],.impc[data-tab="testo"] .imp-p[data-p="testo"]{display:flex}
+.impc input[type=url]{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg);min-height:46px;font-size:16px;color:var(--ink)}
+.impc.done[data-tab] .imp-p[data-p],.impc.done .seg,.impc.done #impst{display:none}
+.impst{margin:0;font-size:14px;line-height:1.4;color:var(--ink);display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:12px;background:var(--surface2)}
+.impst:empty{display:none}
+.impst[data-k="load"]::before{content:"";flex:none;width:16px;height:16px;margin-top:1px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--accent);animation:impspin .8s linear infinite}
+.impst[data-k="info"]{background:var(--warn-soft)}
+.impst[data-k="ok"]{background:var(--soft)}
+@keyframes impspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.impst[data-k="load"]::before{animation-duration:2.4s}}
+.impok{display:none}
+.impc.done .impok{display:flex;gap:12px;align-items:flex-start}
+.okic{flex:none;width:30px;height:30px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-weight:800}
+.impn{margin:4px 0 0;padding-left:18px;font-size:13px;color:var(--muted);line-height:1.4}

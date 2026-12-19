@@ -1,7 +1,8 @@
 // Lettura delle ricette dal testo (foto di libri e quaderni, siti, Instagram): node test/test-parser.js
 const fs = require('fs'), path = require('path');
 const src = fs.readFileSync(path.resolve(__dirname, '..', 'app.js'), 'utf8');
-const parseText = new Function(src.slice(src.indexOf('/*PARSER-START*/'), src.indexOf('/*PARSER-END*/')) + ';return parseText')();
+const PX = new Function(src.slice(src.indexOf('/*PARSER-START*/'), src.indexOf('/*PARSER-END*/')) + ';return {parseText:parseText,fromStructured:fromStructured,cleanTitle:cleanTitle}')();
+const parseText = PX.parseText;
 const C = require('./casi-ricette.js'); let fail = 0;
 const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); if (!c) fail++ };
 const P = k => { const r = parseText(C[k]).d; return { t: r.nome, m: r.minuti, i: r.ingredienti.split('\n'), s: r.passi.split('\n') } };
@@ -16,4 +17,12 @@ r = P('sito'); ok(r.i.includes('40 g parmigiano grattugiato') && r.m === 35, 'si
 r = P('insta'); ok(r.t === 'Pasta al limone cremosa' && r.m === 15 && r.s.length === 3, 'Instagram: titolo pulito e “pronta in 15 minuti”');
 r = P('english'); ok(r.i.includes('0,5 bar. latte di cocco'), 'inglese: coconut milk → latte di cocco');
 r = P('fase1'); ok(r.i.includes('160 g spaghetti') && r.s.length === 2, 'il caso semplice di sempre');
+const carb = PX.fromStructured({kind:'recipe',name:'Carbonara: ricetta originale cremosissima passo passo',url:'https://blog.giallozafferano.it/dulcisinforno/spaghetti-alla-carbonara/',yield:'2',minutes:25,
+  ingredients:['200 g Spaghetti','140 g Guanciale','100 g Pecorino romano','5 Tuorli',' . Pepe nero in grani'],
+  steps:['Come fare la carbonara cremosa e perfetta? Oggi vi svelo tutti i miei segreti.','Tagliate il guanciale a listarelle e rosolatelo in padella senza olio per 10 minuti.','In una ciotola sbattete i tuorli con il pecorino e abbondante pepe.','Cuocete gli spaghetti in acqua salata per 9 minuti.','Scolate la pasta, unitela al guanciale e poi alla crema di uova fuori dal fuoco. La carbonara è pronta!','Se volete potete usare la pancetta. Fatemi sapere nei commenti!','Spero di avervi incuriosito, a presto.']}).d;
+ok(carb.nome === 'Carbonara', 'link carbonara: nome senza “ricetta originale… passo passo” e senza link');
+ok(carb.tipo === 'pasta', 'link carbonara: è un piatto di pasta');
+ok(!/(^|\n)\s*[.;]/.test(carb.ingredienti), 'link carbonara: niente “. pepe nero”');
+ok(!/2,5/.test(carb.ingredienti), 'link carbonara: niente mezzi tuorli');
+const cs = carb.passi.split('\n'); ok(cs.length === 4 && /^Tagliate/.test(cs[0]) && !/commenti|Spero|segreti/.test(carb.passi), 'link carbonara: via presentazione, consigli e saluti ('+cs.length+' passi)');
 console.log(fail ? fail + ' prove fallite' : 'Tutte le prove passate'); process.exit(fail ? 1 : 0);

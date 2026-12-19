@@ -93,7 +93,7 @@ const FAKECAP = `(function(){window.__calls=[];window.__L={};window.__sched=[];
   ok(!(await p.isVisible('form[data-form="recipe"]')), 'Indietro chiude anche l\'import');
 
   // Import vuoto: su Android il pulsante della scrittura a mano parla di Google Lens
-  await p.evaluate(() => __L['W:link']({ hash: 'importa=' })); await p.waitForSelector('[data-act="scanhint"]');
+  await p.evaluate(() => __L['W:link']({ hash: 'importa=' })); await p.waitForSelector('[data-act="imptab"][data-v="foto"]'); await p.click('[data-act="imptab"][data-v="foto"]'); await p.waitForSelector('[data-act="scanhint"]');
   ok(/Google Lens/.test(await p.textContent('[data-act="scanhint"]')) && !/iPhone/.test(await p.textContent('.sheet')), 'import: scrittura a mano con Google Lens, niente iPhone');
   await p.screenshot({ path: '/tmp/shots/android-import.png' });
   await p.evaluate(() => __L['A:backButton']()); await wait(50);
