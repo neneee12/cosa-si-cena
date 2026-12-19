@@ -41,6 +41,16 @@ const NATIVE = `window.__ocrCalls=0;window.Capacitor={isNativePlatform:()=>true,
   const g = await p.evaluate(() => { const f = document.querySelector('form[data-form="recipe"]'); return { n: f.n.value, i: f.i.value, s: f.s.value } });
   ok(await p.evaluate(() => window.__ocrCalls) === 3, 'foto di lato: la rilegge girata');
   ok(g.n === 'Fondant al cioccolato amaro' && /125 g cioccolato fondente/.test(g.i) && /^Spezzettate/.test(g.s) && /Capovolgete/.test(g.s), 'due colonne: prima ingredienti e passi a sinistra, poi la destra (' + g.s.split('\n').length + ' passi)');
+  // Scontrino letto da Vision: nomi a sinistra e prezzi a destra arrivano come pezzi separati; vanno rimessi sulla stessa riga, non in due colonne.
+  const RC = [['SUPERMERCATO ROSSI', ''], ['SPINACI 450G', '1,99'], ['MOZZARELLA', '0,99'], ['UOVA FRESCHE 6 PZ', '2,40'], ['PASSATA DI POMODORO', '0,79'], ['PARMIGIANO', '3,10'], ['TOTALE', '9,27']], RL = [];
+  RC.forEach(([n, pr], i) => { RL.push({ text: n, x: .06, y: .1 + i * .05, w: .45, h: .025 }); if (pr) RL.push({ text: pr, x: .8, y: .102 + i * .05, w: .12, h: .025 }) });
+  await p.evaluate(L => { window.__pages = [{ text: L.map(l => l.text).join('\n'), confidence: 90, lines: L }] }, RL);
+  await p.click('.sheet [data-act="closeov"]').catch(() => {});
+  await p.click('.tabs [data-v="spesa"]'); await p.click('[data-act="shopsec"][data-v="frigo"]');
+  await p.setInputFiles('#frrcpt', { name: 'scontrino.png', mimeType: 'image/png', buffer: img });
+  await p.waitForSelector('.sheet [data-act="rcsave"]', { timeout: 10000 });
+  const rn = await p.$$eval('.sheet [data-chg="rcname"]', els => els.map(e => e.value));
+  ok(rn.includes('spinaci') && rn.includes('mozzarella') && rn.includes('parmigiano') && rn.length === 5, 'scontrino da Vision: nomi e prezzi sulla stessa riga (' + rn.join(', ') + ')');
   ok(errs.length === 0, 'nessun errore JavaScript' + (errs.length ? ': ' + errs.join(' | ') : ''));
   await browser.close(); srv.close();
   console.log(fail ? fail + ' prove fallite' : 'Tutte le prove passate'); process.exit(fail ? 1 : 0);

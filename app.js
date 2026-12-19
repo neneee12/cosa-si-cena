@@ -101,7 +101,7 @@ syncCustom([]);
 var recipe=function(id){return RMAP[id]||null};
 var PFIX={"petto di pollo":13.7/12};
 function uOf(g){return g.u==="g"||g.u==="ml"?1000:1}
-function ipr(g){var o=state&&state.prices&&state.prices[g.n];if(o>0)return o*g.q/uOf(g);return g.p*(PFIX[g.n]||1)}
+function ipr(g){var o=state&&state.prices&&state.prices[g.n];if(o>0)return o*g.q/uOf(g);var r=state&&state.plog&&g.u!=="cucch."&&realP()[g.n];if(r&&g.q)return r.p*g.q/uOf(g);return g.p*(PFIX[g.n]||1)}
 var rcost=function(r){return r.ings.reduce(function(a,i){return a+ipr(i)},0)};
 function unitLab(u){return u==="g"?"€/kg":u==="ml"?"€/l":(!u||u==="pz")?"€/pz":"€/"+u}
 function priceRows(){var m={};
@@ -220,14 +220,14 @@ function ocrWarm(){if(ocrW||nativeOcr())return;loadScript(absUrl("vendor/ocr/tes
 function rotCanvas(cv,deg){var c=document.createElement("canvas");c.width=cv.height;c.height=cv.width;var g=c.getContext("2d");g.translate(c.width/2,c.height/2);g.rotate(deg*Math.PI/180);g.drawImage(cv,-cv.width/2,-cv.height/2);return c}
 /* Pagine su due colonne: si leggono prima tutta la colonna di sinistra, poi quella di destra.
    it = righe o parole con riquadro {t,x0,y0,x1,y1}; un titolo che passa sopra le colonne divide la pagina in fasce. */
-function layoutText(it){
+function layoutText(it,flat){
   it=it.filter(function(w){return w.t&&/[a-zà-ù0-9]/i.test(w.t)});if(it.length<6)return null;
   var hs=it.map(function(w){return w.y1-w.y0}).sort(function(a,b){return a-b}),h=hs[hs.length>>1]||.01;
   var L=Math.min.apply(null,it.map(function(w){return w.x0})),R=Math.max.apply(null,it.map(function(w){return w.x1})),W=R-L,N=400;
   function rows(list){var s=list.slice().sort(function(a,b){return(a.y0+a.y1)-(b.y0+b.y1)}),out=[];
     s.forEach(function(w){var cy=(w.y0+w.y1)/2,r=out[out.length-1];if(r&&Math.abs(cy-r.cy)<h*.6){r.w.push(w);r.cy=(r.cy*(r.w.length-1)+cy)/r.w.length}else out.push({cy:cy,w:[w]})});
     out.forEach(function(r){r.w.sort(function(a,b){return a.x0-b.x0})});return out}
-  var all=rows(it),cov=[];for(var k=0;k<=N;k++)cov.push(0);
+  var all=rows(it),cov=[];if(flat)return all.map(function(r){return r.w.map(function(w){return w.t}).join(" ")}).join("\n");for(var k=0;k<=N;k++)cov.push(0);
   it.forEach(function(w){for(var x=Math.floor((w.x0-L)/W*N);x<=Math.ceil((w.x1-L)/W*N)&&x<=N;x++)cov[x]++});
   var lim=Math.max(2,Math.round(it.length*.12)),gaps=[],st=-1;
   for(var x=0;x<=N;x++){if(cov[x]<=lim){if(st<0)st=x}else if(st>-1){if(x-st>=N*.015&&st>N*.2&&x<N*.8)gaps.push([L+st/N*W,L+x/N*W]);st=-1}}
@@ -241,11 +241,11 @@ function layoutText(it){
   flush();return out.join("\n")}
 /* Legge il testo di una foto. Nell'app per iPhone legge Apple Vision, sul sito tesseract.
    Se la foto si legge male prova anche girata di lato e tiene la lettura migliore. */
-function ocrText(file,onp){ocrProg=onp||null;var nat=nativeOcr();
+function ocrText(file,onp,flat){ocrProg=onp||null;var nat=nativeOcr();
   function once(cv){
     if(nat)return nat.leggi({image:cv.toDataURL("image/jpeg",.9).split(",")[1]}).then(function(r){
       var c=r&&typeof r.confidence==="number"?r.confidence:100,t=String(r&&r.text||"");
-      if(r&&Array.isArray(r.lines)&&r.lines.length){var lt=layoutText(r.lines.map(function(l){return{t:String(l.text||""),x0:+l.x,y0:+l.y,x1:+l.x+(+l.w),y1:+l.y+(+l.h)}}));if(lt)t=lt}
+      if(r&&Array.isArray(r.lines)&&r.lines.length){var lt=layoutText(r.lines.map(function(l){return{t:String(l.text||""),x0:+l.x,y0:+l.y,x1:+l.x+(+l.w),y1:+l.y+(+l.h)}}),flat);if(lt)t=lt}
       return{c:c,t:t}});
     return ocrW.then(function(w){return w.recognize(cv)}).then(function(r){return{c:r&&r.data&&typeof r.data.confidence==="number"?r.data.confidence:100,t:String(r&&r.data&&r.data.text||"")}})}
   function best(cv){return once(cv).then(function(a){if(a.c>=55)return a;
@@ -273,14 +273,49 @@ function findExp(t){var rx=/(\d{1,2})\s?[\/.\-]\s?(\d{1,2})\s?[\/.\-]\s?(\d{2,4}
   return best}
 /* Righe dello scontrino: si tengono quelle con un prezzo in fondo, tolti totali, pagamenti, sconti e intestazioni. */
 var RSTOP=/(totale|subtot|contant|resto|\biva\b|imponibil|pagament|pagato|bancomat|carta|credito|debito|scont|risparmi|documento|scontrino|cassa|cassier|operator|p\.? ?iva|codice fiscale|telefono|\btel\b|grazie|arrivederci|pezzi|articoli|\bpunti|saldo|buon[oi]|ticket|arrotond|transazion|importo|reparto|tessera|fedelt|vendita|prestazione|\bvia\b|viale|piazza|corso|\bspa\b|\bsrl\b|\bs\.p\.a)/i;
-function parseReceipt(t){var out=[],seen={},known=allIngs().sort(function(a,b){return b.length-a.length});
-  String(t||"").split(/\r?\n/).forEach(function(l){l=l.replace(/\s+/g," ").trim();
-    var m=/^(.*?[a-zà-ù].*?)\s+-?\d{1,4}\s?[,.]\s?\d{2}\s*(?:€|eur|[a-z]{1,2}|\*|%)?\s*$/i.exec(l);if(!m||RSTOP.test(l))return;
+function parseReceipt(t){var out=[],seen={},known=allIngs().sort(function(a,b){return b.length-a.length}),info=ingInfo(),L=String(t||"").split(/\r?\n/).map(function(l){return l.replace(/\s+/g," ").trim()});
+  L.forEach(function(l,li){
+    var m=/^(.*?[a-zà-ù].*?)\s+(-?\d{1,4}\s?[,.]\s?\d{2})\s*(?:€|eur|[a-z]{1,2}|\*|%)?\s*$/i.exec(l);if(!m||RSTOP.test(l))return;
     var n=(" "+m[1]+" ").replace(/\s\d+([,.]\d+)?\s?(x|kg|gr|g|lt|l|ml|cl|pz|%)(?=\s)/gi," ").replace(/\s(x|kg|gr|pz)(?=\s)/gi," ").replace(/[^a-zà-ù' ]/gi," ").replace(/\s+/g," ").trim().toLowerCase();
     if(n.replace(/[^a-zà-ù]/g,"").length<3)return;
     var k=known.filter(function(x){return(" "+n+" ").indexOf(" "+x+" ")>-1||(" "+n+" ").indexOf(" "+x+"s ")>-1})[0];
-    var nm=k||n;if(seen[nm])return;seen[nm]=1;out.push({n:nm.slice(0,50),raw:l})});
+    var nm=k||n;if(seen[nm])return;seen[nm]=1;
+    var it={n:nm.slice(0,50),raw:l,p:rcNum(m[2]),q:""};
+    /* Quanto si è comprato: righe vicine "2 X 0,89" (pezzi) o "0,512 kg x 1,99 €/kg" (a peso), altrimenti la confezione scritta nel nome. */
+    var near=[L[li+1]||"",L[li-1]||""],cnt=1,kg=0;
+    near.forEach(function(x){var a=/^(\d{1,2})\s?[x×*]\s?(\d+[,.]\d{2})\b/i.exec(x),b=/(\d+[,.]\d{1,3})\s?(kg|k)?\s?[x×*]\s?(\d+[,.]\d{2})\s?(€|eur)?\s?\/\s?kg/i.exec(x);
+      if(b&&!kg)kg=rcNum(b[1]);else if(a&&cnt===1&&Number(a[1])>1)cnt=Number(a[1])});
+    var u=info[it.n]&&info[it.n].u,pk=/(\d+(?:[,.]\d+)?)\s?(kg|gr|g|lt|l|ml|cl)\b/i.exec(m[1]),pz=/\b(\d{1,2})\s?(pz|pezzi)\b/i.exec(m[1]);
+    if(u==="g"||u==="ml"){if(kg)it.q=String(kg).replace(".",",")+" kg";else if(pk){var v=rcNum(pk[1])*cnt,un=pk[2].toLowerCase().replace("gr","g").replace("lt","l");it.q=String(Math.round(v*1000)/1000).replace(".",",")+" "+un}}
+    else if(u&&u!=="cucch.")it.q=((pz?Number(pz[1]):1)*cnt)+" pz";
+    out.push(it)});
   return out}
+function rcNum(s){return Number(String(s).replace(/\s/g,"").replace(",","."))||0}
+/* Per ogni ingrediente delle ricette: l'unità (g, ml, pz...) e il prezzo stimato per kg, litro o pezzo. */
+function ingInfo(){var m={};priceRows().forEach(function(x){m[x.n]=x});return m}
+/* Prezzo per kg, litro o pezzo di una riga dello scontrino; 0 se non si può dire o se è troppo lontano dalla stima (lettura sbagliata). */
+function rcUnit(it){var x=ingInfo()[it.n];if(!x||!(it.p>0)||x.u==="cucch.")return 0;
+  var m=/(\d+(?:[,.]\d+)?)\s*(kg|gr|g|lt|l|ml|cl|pz|pezzi)?\b/i.exec(it.q||"");if(!m)return 0;var v=rcNum(m[1]),un=(m[2]||"").toLowerCase(),q=0;if(!(v>0))return 0;
+  if(x.u==="g"||x.u==="ml")q=un==="kg"||un==="l"||un==="lt"?v:un==="g"||un==="gr"||un==="ml"?v/1000:un==="cl"?v/100:0;
+  else q=!un||un==="pz"||un==="pezzi"?v:1;
+  if(!q)return 0;var up=it.p/q;if(x.d>0&&(up>x.d*6||up<x.d/6))return 0;return Math.round(up*100)/100}
+/* Prezzi veri: per ogni ingrediente la mediana degli ultimi 3 scontrini dell'ultimo anno. Si ricalcola da solo quando arriva uno scontrino. */
+var RPC=null,RPS=null,RPK="";
+function realP(){var lg=state&&state.plog||[],last=lg[lg.length-1],k=lg.length+"|"+(last?last.d+last.n+last.p:"");
+  if(RPC&&RPS===lg&&RPK===k)return RPC;var by={},lim=iso(new Date(Date.now()-365*864e5));
+  lg.forEach(function(e){if(e&&e.n&&e.p>0&&e.d>=lim)(by[e.n]=by[e.n]||[]).push(e)});
+  RPC={};Object.keys(by).forEach(function(n){var a=by[n].slice(-3),s=a.map(function(e){return e.p}).sort(function(x,y){return x-y});RPC[n]={p:s[(s.length-1)>>1]+(s.length%2?0:(s[s.length>>1]-s[(s.length-1)>>1])/2),d:a[a.length-1].d,c:by[n].length}});
+  RPS=lg;RPK=k;return RPC}
+function rcKnown(x){var inf=ingInfo()[x.n];return!!inf&&inf.u!=="cucch."}
+function rcUnitLab(x){var inf=ingInfo()[x.n],up=rcUnit(x);if(!inf||inf.u==="cucch.")return"non è negli ingredienti delle ricette";if(up)return"= "+eur(up).replace(" €","")+" "+unitLab(inf.u);return x.q?"prezzo strano, non lo uso":"scrivi quanto per il prezzo vero"}
+function rcNpLab(n){return n?n+(n===1?" prezzo vero":" prezzi veri")+" per il listino: i costi delle ricette si aggiornano da soli.":""}
+function rcBtnLab(nsel){return nsel?"Metti nel frigo ("+nsel+")":"Salva i prezzi"}
+/* Aggiorna la riga e il fondo del foglio dello scontrino senza ridisegnarlo (non si perde la casella in cui stai scrivendo). */
+function rcRefresh(i){var u=$("#rcu"+i);if(u&&ov.items[i])u.textContent=rcUnitLab(ov.items[i]);var ns=ov.items.filter(function(x){return x.on}).length,np=ov.items.filter(function(x){return rcUnit(x)>0}).length,nb=$('.sheet [data-act="rcsave"]'),npl=$("#rcnp");
+  if(npl)npl.textContent=rcNpLab(np);if(nb){nb.textContent=rcBtnLab(ns);nb.disabled=!(ns||np)}}
+/* Segna nel diario dei prezzi quelli veri dello scontrino; il prezzo scritto a mano per quella cosa lascia il posto a quello vero. */
+function savePrices(items){var d=iso(new Date()),n=0;(items||[]).forEach(function(x){var up=rcUnit(x);if(!up)return;state.plog.push({n:x.n,p:up,d:d});delete state.prices[x.n];n++});
+  if(state.plog.length>500)state.plog.splice(0,state.plog.length-500);return n}
 /* Mette una ricetta letta da un sito nel formato dell'import da testo, che poi compila il modulo. */
 function recipeToText(d){var L=[d.name||""],y=/(\d+)/.exec(d.yield||"");if(d.url)L.push(d.url);if(y)L.push("Per "+y[1]+" persone");if(d.minutes)L.push("Tempo totale: "+d.minutes+" minuti");
   L.push("Ingredienti:");(d.ingredients||[]).forEach(function(x){L.push(x)});L.push("Preparazione:");(d.steps||[]).forEach(function(x,i){L.push((i+1)+". "+x)});return L.join("\n")}
@@ -320,7 +355,7 @@ function defaults(){return{v:1,updatedAt:0,prefs:{no:[],yes:[],meat:1},dinnerTim
 function normalize(s){
   var d=defaults();s=s||{};
   s.prefs=Object.assign(d.prefs,s.prefs||{});s.budget=Object.assign(d.budget,s.budget||{});
-  s.dinnerTime=s.dinnerTime||d.dinnerTime;s.log=s.log||[];s.cooked=s.cooked||{};s.custom=s.custom||[];syncCustom(s.custom);s.updatedAt=s.updatedAt||0;s.lunchTime=s.lunchTime||"13:00";s.memories=s.memories||{};s.rmeta=s.rmeta&&typeof s.rmeta==="object"?s.rmeta:{};s.cols=Array.isArray(s.cols)?s.cols:[];s.fridge=Array.isArray(s.fridge)?s.fridge:[];s.photos=s.photos&&typeof s.photos==="object"?s.photos:{};s.prices=s.prices||{};
+  s.dinnerTime=s.dinnerTime||d.dinnerTime;s.log=s.log||[];s.cooked=s.cooked||{};s.custom=s.custom||[];syncCustom(s.custom);s.updatedAt=s.updatedAt||0;s.lunchTime=s.lunchTime||"13:00";s.memories=s.memories||{};s.rmeta=s.rmeta&&typeof s.rmeta==="object"?s.rmeta:{};s.cols=Array.isArray(s.cols)?s.cols:[];s.fridge=Array.isArray(s.fridge)?s.fridge:[];s.photos=s.photos&&typeof s.photos==="object"?s.photos:{};s.prices=s.prices||{};s.plog=Array.isArray(s.plog)?s.plog:[];
   cleanState(s);
   var ws=weekStartFor(new Date());
   var prev=(s.week&&s.week.prefs)||s.prefs;
@@ -762,10 +797,10 @@ function viewShopList(){
         h+='</ul></div>'})}
     if(frs.length)h+='<div><div class="ais">Già nel frigo, non le compri</div><ul class="list">'+frs.map(function(o){return'<li><span class="g muted">'+esc(cap1(o.n))+(o.q?' <span class="mono small">'+esc(fmtQ(o.q,o.u))+'</span>':"")+'</span><span class="pill mint">in frigo</span></li>'}).join("")+'</ul></div>';
     h+='</section>'});
-  var pr=priceRows(),nmod=pr.filter(function(x){return state.prices[x.n]>0}).length;
-  h+=aisleEditor();h+='<details class="card" id="plist"'+(priceOpen?" open":"")+'><summary style="cursor:pointer"><b>Listino prezzi</b> <span class="muted small">'+(nmod?nmod+" modificati":"scrivi i prezzi dei tuoi negozi")+'</span></summary><p class="hint" style="margin:8px 0">Il prezzo è per unità (al chilo, al litro o al pezzo). Lascia vuoto per usare la stima. Cambia i totali di ricette, spesa e settimana.</p><ul class="list">'+
+  var pr=priceRows(),nmod=pr.filter(function(x){return state.prices[x.n]>0}).length,RP=realP(),nreal=pr.filter(function(x){return RP[x.n]&&x.u!=="cucch."}).length;
+  h+=aisleEditor();h+='<details class="card" id="plist"'+(priceOpen?" open":"")+'><summary style="cursor:pointer"><b>Listino prezzi</b> <span class="muted small">'+([nreal?nreal+" dagli scontrini":"",nmod?nmod+" a mano":""].filter(Boolean).join(", ")||"scrivi i prezzi dei tuoi negozi")+'</span></summary><p class="hint" style="margin:8px 0">Il prezzo è per unità (al chilo, al litro o al pezzo). Quando fotografi uno scontrino dal Frigo, i prezzi veri finiscono qui da soli (conta la via di mezzo degli ultimi 3). Se scrivi un prezzo a mano vale quello, finché non arriva uno scontrino nuovo. Cambia i totali di ricette, spesa e settimana.</p><ul class="list">'+
     pr.map(function(x){var cur=state.prices[x.n]>0?String(state.prices[x.n]).replace(".",","):"";
-      return'<li><span class="g">'+esc(cap1(x.n))+' <span class="muted small">'+unitLab(x.u)+'</span></span><input type="text" class="n" inputmode="decimal" style="width:92px" value="'+esc(cur)+'" placeholder="'+x.d.toFixed(2).replace(".",",")+'" data-chg="price" data-n="'+esc(x.n)+'" aria-label="Prezzo '+esc(x.n)+'"></li>'}).join("")+'</ul>'+(nmod?'<button class="btn sm g" data-act="pricereset">Ripristina le stime</button>':"")+'</details>';
+      var rp=x.u!=="cucch."&&RP[x.n];return'<li><span class="g">'+esc(cap1(x.n))+' <span class="muted small">'+unitLab(x.u)+'</span>'+(rp?'<br><span class="muted small">scontrino del '+rp.d.slice(8)+"/"+rp.d.slice(5,7)+'</span>':"")+'</span><input type="text" class="n" inputmode="decimal" style="width:92px" value="'+esc(cur)+'" placeholder="'+(rp?rp.p:x.d).toFixed(2).replace(".",",")+'" data-chg="price" data-n="'+esc(x.n)+'" aria-label="Prezzo '+esc(x.n)+'"></li>'}).join("")+'</ul>'+(nmod?'<button class="btn sm g" data-act="pricereset">Ripristina le stime</button>':"")+'</details>';
   h+='<section class="card"><h2>Aggiungi una voce</h2><form data-form="extra" class="stack"><div class="row"><label class="f" style="flex:1;min-width:150px">Cosa<input type="text" name="n" required></label><label class="f">Prezzo €<input type="text" name="p" inputmode="decimal" class="n" placeholder="0,00"></label></div><div class="row"><select name="t" style="width:auto"><option value="1">Spesa di domenica</option><option value="2">Spesa di mercoledì</option></select><button class="btn p" type="submit">Aggiungi</button></div></form></section>';
   h+='<section class="card stack"><div class="row sb"><h2 style="margin:0">I tuoi soldi del mese</h2><button class="btn sm" data-act="logopen" data-kind="spesa">Registra</button></div>'+
     '<div class="row sb small"><span>Spesi</span><span class="mono">'+eur(m)+' / '+eur(B.own)+'</span></div><div class="bar own'+(m>B.own?" over":"")+'"><i style="width:'+Math.min(100,B.own?m/B.own*100:0)+'%"></i></div>'+
@@ -1140,9 +1175,10 @@ function renderOv(){
   else if(ov.type==="shared"){var sr=ov.r;
     h='<div class="row sb"><h2 style="margin:0">'+esc(sr.name)+'</h2><button class="btn sm" data-act="closeov">Chiudi</button></div><p class="small muted" style="margin:0">Ricetta arrivata con un link. Se ti piace, salvala tra le tue.</p><div class="row"><span class="pill">'+sr.t+' min</span><span class="pill">≈ '+eur(rcost(sr))+'</span></div><h3>Ingredienti per 2</h3>'+ingrHtml(sr)+'<h3>Passi</h3><ol style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px">'+sr.steps.map(function(x){return'<li>'+esc(x.x)+(x.m?' <span class="pill">'+x.m+' min</span>':"")+'</li>'}).join("")+'</ol><button class="btn p big" data-act="savshared">Salva tra le mie ricette</button>'}
   else if(ov.type==="anno"){h=yearHtml()}
-  else if(ov.type==="rcpt"){var nsel=ov.items.filter(function(x){return x.on}).length;
-    h='<div class="row sb"><h2 style="margin:0">Dallo scontrino</h2><button class="btn sm" data-act="closeov">Annulla</button></div>'+(ov.items.length?'<p class="small muted" style="margin:0">Togli la spunta a quello che non va in frigo e correggi i nomi se serve.</p><ul class="list">'+ov.items.map(function(x,k){return'<li><input type="checkbox" class="rck" data-chg="rcon" data-i="'+k+'"'+(x.on?" checked":"")+' aria-label="Metti in frigo"><input type="text" value="'+esc(x.n)+'" data-chg="rcname" data-i="'+k+'" aria-label="Nome" style="flex:1;min-width:0"></li>'}).join("")+'</ul>'+
-      '<label class="tgl"><input type="checkbox" data-chg="rcshop"'+(ov.shop?" checked":"")+'><span>Spunta anche queste cose nella lista della spesa</span></label><button class="btn p big" data-act="rcsave"'+(nsel?"":" disabled")+'>Metti nel frigo ('+nsel+')</button>':'<p class="muted" style="margin:0">Non ho trovato righe con un prodotto e un prezzo. Prova con una foto più vicina e dritta, con lo scontrino ben steso.</p>')+
+  else if(ov.type==="rcpt"){var nsel=ov.items.filter(function(x){return x.on}).length;var nprice=ov.items.filter(function(x){return rcUnit(x)>0}).length;
+    h='<div class="row sb"><h2 style="margin:0">Dallo scontrino</h2><button class="btn sm" data-act="closeov">Annulla</button></div>'+(ov.items.length?'<p class="small muted" style="margin:0">Togli la spunta a quello che non va in frigo e correggi i nomi se serve.</p><ul class="list">'+ov.items.map(function(x,k){return'<li style="flex-wrap:wrap"><input type="checkbox" class="rck" data-chg="rcon" data-i="'+k+'"'+(x.on?" checked":"")+' aria-label="Metti in frigo"><input type="text" value="'+esc(x.n)+'" data-chg="rcname" data-i="'+k+'" aria-label="Nome" style="flex:1;min-width:0">'+
+        (x.p>0?'<div class="row nowrap small muted" style="width:100%;padding-left:30px;gap:8px;align-items:center"><span class="mono" style="white-space:nowrap">'+eur(x.p)+'</span>'+(rcKnown(x)?'<input type="text" value="'+esc(x.q||"")+'" data-chg="rcq" data-i="'+k+'" placeholder="quanto?" aria-label="Quanto hai comprato" style="width:96px;padding:4px 8px">':"")+'<span id="rcu'+k+'">'+rcUnitLab(x)+'</span></div>':"")+'</li>'}).join("")+'</ul><p class="small muted" id="rcnp" style="margin:0">'+rcNpLab(nprice)+'</p>'+
+      '<label class="tgl"><input type="checkbox" data-chg="rcshop"'+(ov.shop?" checked":"")+'><span>Spunta anche queste cose nella lista della spesa</span></label><button class="btn p big" data-act="rcsave"'+(nsel||nprice?"":" disabled")+'>'+rcBtnLab(nsel)+'</button>':'<p class="muted" style="margin:0">Non ho trovato righe con un prodotto e un prezzo. Prova con una foto più vicina e dritta, con lo scontrino ben steso.</p>')+
       '<details><summary class="small muted" style="cursor:pointer;min-height:36px">Testo letto dalla foto</summary><pre class="ocr">'+esc(ov.raw)+'</pre></details>'}
   else if(ov.type==="quick"){h=quickHtml()}
   else if(ov.type==="now"){h=nowHtml()}
@@ -1392,8 +1428,8 @@ document.addEventListener("change",function(e){
       tx.value=t.trim();runFree()}).catch(function(x){try{console.warn("ocr",x)}catch(z){}var s2=$("#impst");if(s2)s2.textContent=x&&x.message||"Non riesco a leggere la foto."});return}
   if(e.target&&e.target.id==="frrcpt"&&e.target.files&&e.target.files[0]){var fr3=e.target.files[0];e.target.value="";
     frSay(ocrReady()?"Leggo lo scontrino...":"Preparo il lettore (la prima volta scarica circa 6 MB, poi resta sul telefono)...");
-    ocrText(fr3,function(pr){frSay("Leggo lo scontrino... "+Math.round(pr*100)+"%")}).then(function(t){frSay("");
-      ov={type:"rcpt",raw:t,shop:true,items:parseReceipt(t).map(function(x){return{n:x.n,on:true}})};renderOv()}).catch(function(x){frSay(x.message||"Non riesco a leggere la foto.")});return}
+    ocrText(fr3,function(pr){frSay("Leggo lo scontrino... "+Math.round(pr*100)+"%")},true).then(function(t){frSay("");
+      ov={type:"rcpt",raw:t,shop:true,items:parseReceipt(t).map(function(x){return{n:x.n,on:true,p:x.p,q:x.q}})};renderOv()}).catch(function(x){frSay(x.message||"Non riesco a leggere la foto.")});return}
   if(e.target&&e.target.id==="frprod"&&e.target.files&&e.target.files[0]){var fp=e.target.files[0];e.target.value="";frSay("Cerco il codice a barre...");
     readCode(fp).then(function(code){
       if(!code){frSay("Non vedo il codice a barre. Fotografalo da vicino, dritto e a fuoco, oppure scrivi il nome qui sotto.");return}
@@ -1457,7 +1493,8 @@ document.addEventListener("click",function(e){
       add.forEach(function(x){if(!state.fridge.some(function(f){return f.n===x.n})){state.fridge.push({id:uid(),n:x.n,q:"",exp:""});nadd++}});
       if(ov.shop){buildList().trips.forEach(function(T){T.items.forEach(function(o){if(o.extra||w.checked[o.key])return;var on=o.n.toLowerCase(),w1=on.split(" ")[0];
         if(add.some(function(x){return x.n===on||(w1.length>=4&&(" "+x.n+" ").indexOf(" "+w1)>-1)})){w.checked[o.key]=meId()||1;nck++}})})}
-      ov=null;touch();renderOv();renderMain();frSay("");toast("Nel frigo: "+nadd+(nadd===1?" cosa nuova":" cose nuove")+(nck?". Spuntate nella spesa: "+nck:"")+".");break;
+      var npr=savePrices(ov.items);
+      ov=null;touch();renderOv();renderMain();frSay("");toast((nadd||nck||!npr?"Nel frigo: "+nadd+(nadd===1?" cosa nuova":" cose nuove")+(nck?". Spuntate nella spesa: "+nck:"")+". ":"")+(npr?"Prezzi veri salvati: "+npr+".":""));break;
     case"annoy":ov.y=Number(v);renderOv();break;
     case"mode":var kk=el.dataset.k||"d",d=slotOf(kk,i);d.mode=v;if(v==="cook"&&!d.rid)swapOne(i,kk);touch();renderMain();break;
     case"energy":var k2=el.dataset.k||"d",d2=slotOf(k2,i);d2.energy=v;var r=recipe(d2.rid);if(d2.mode==="cook"&&(!r||r.t>LIM[v]))swapOne(i,k2);touch();renderMain();break;
@@ -1546,8 +1583,8 @@ document.addEventListener("change",function(e){
   else if(k==="bft"){w.breakfasts[Number(el.dataset.i)].t=el.value;touch()}
   else if(k==="price"){var pv=num(el.value),pn=el.dataset.n;if(pv>0)state.prices[pn]=Math.round(pv*100)/100;else delete state.prices[pn];touch();renderMain()}
   else if(k==="ltime"){if(el.value){state.lunchTime=el.value;touch();renderMain()}}
-  else if(k==="rcon"&&ov&&ov.type==="rcpt"){ov.items[Number(el.dataset.i)].on=el.checked;renderOv()}
-  else if(k==="rcname"&&ov&&ov.type==="rcpt"){ov.items[Number(el.dataset.i)].n=el.value.trim().toLowerCase()}
+  else if(k==="rcon"&&ov&&ov.type==="rcpt"){ov.items[Number(el.dataset.i)].on=el.checked;rcRefresh(-1)}
+  else if((k==="rcname"||k==="rcq")&&ov&&ov.type==="rcpt"){var ri=Number(el.dataset.i),rit=ov.items[ri];if(k==="rcname"){var kn=rcKnown(rit);rit.n=el.value.trim().toLowerCase();if(kn!==rcKnown(rit)){renderOv();return}}else rit.q=el.value.trim();rcRefresh(ri)}
   else if(k==="rcshop"&&ov&&ov.type==="rcpt"){ov.shop=el.checked}
   else if(k==="chk"){if(el.checked)w.checked[el.dataset.k]=meId()||1;else delete w.checked[el.dataset.k];touch(true);renderMain()}
   else if(k==="dbl"){var di=Number(el.dataset.i),lp=w.lunchPlan[di];if(lp){if(el.checked){lp.mode="left"}else if(lp.mode==="left"){lp.mode="free"}}touch();renderMain()}
