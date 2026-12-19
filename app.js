@@ -256,8 +256,10 @@ function importLink(url){var st=$("#impst"),tx=$("#imp");if(!st||!tx)return;
   st.textContent="Leggo la pagina...";
   CSCSync.callFn("leggi-ricetta",{url:url}).then(function(d){
     if(!d||d.error)throw new Error(d&&d.error||"");
-    tx.value=d.kind==="recipe"?recipeToText(d):(d.text||"")+"\n"+url;runFree();
-    if(d.kind!=="recipe"){var s0=$("#impst");if(s0)s0.textContent="Il sito non dice in modo chiaro quali sono ingredienti e passi: ho provato a capirlo dal testo. "+s0.textContent}
+    tx.value=d.kind==="recipe"?recipeToText(d):(d.text||"")+"\n"+url;
+    if(d.kind==="recipe"){var F=$('form[data-form="recipe"]'),r=fromStructured(d);if(F&&(r.d.ingredienti||r.d.passi)){fillFrom(F,r.d);var host="";try{host=new URL(url).hostname.replace(/^www\./,"")}catch(z){}impDone("Ricetta letta da "+(host||"il sito")+".",r.notes);return}}
+    impExtra=d.kind!=="recipe"?"Il sito non dice in modo chiaro quali sono ingredienti e passi: li ho cercati nel testo, controllali bene.":"";
+    runFree();
   }).catch(function(e){st.textContent=(e&&e.message&&!/fetch|network|Failed/i.test(e.message)?e.message+". ":"Non riesco a leggere questo link. ")+"Puoi sempre copiare il testo della ricetta e incollarlo qui sotto."})}
 function resizeImage(file,cb){
   var fr=new FileReader();fr.onerror=function(){cb(null)};
@@ -796,7 +798,7 @@ function renderMain(){
 function renderAll(){renderMain();if(ov&&!cm&&ov.type!=="edit"&&ov.type!=="rate")renderOv()}
 
 /* ---------- Ricette tue ---------- */
-var AK=[["C",/pollo|manzo|maiale|pancett|prosciutt|salsicc|salmone|merluzz|tonno|pesce|gamber|vitello|tacchin|acciug/i],["L",/uov|latte|formagg|parmig|pecorin|mozzarell|ricott|yogurt|burro|panna|gorgonzol|stracchin|feta|tofu|mascarpone/i],["B",/^pane|pagnott|piadin|focaccia|bruschett/i],["V",/verd|insalat|pomod|zucch|carot|cipoll|patat|spinac|broccol|funghi|finocch|mela|mele|limon|pera|pere|peper|basil|prezzem|rucol|sedan|cavol|zucca|verza|melanzan|fagiolin|porri|aglio|banan|aranc|clementin|cachi/i]];
+var AK=[["C",/guancial|speck|bresaol|mortadell|salame|pollo|manzo|maiale|pancett|prosciutt|salsicc|salmone|merluzz|tonno|pesce|gamber|vitello|tacchin|acciug/i],["L",/uov|latte|formagg|parmig|pecorin|mozzarell|ricott|yogurt|burro|panna|gorgonzol|stracchin|feta|tofu|mascarpone/i],["B",/^pane|pagnott|piadin|focaccia|bruschett/i],["V",/verd|insalat|pomod|zucch|carot|cipoll|patat|spinac|broccol|funghi|finocch|mela|mele|limon|pera|pere|peper|basil|prezzem|rucol|sedan|cavol|zucca|verza|melanzan|fagiolin|porri|aglio|banan|aranc|clementin|cachi/i]];
 function aisleOf(n){if(/cocco|passata|pelati|polpa|concentrato|in scatola|barattolo/i.test(n))return"D";for(var i=0;i<AK.length;i++)if(AK[i][1].test(n))return AK[i][0];return"D"}
 function parseIngs(txt){
   var re=/^\s*(\d+(?:[.,]\d+)?)\s*(?:(kg|g|ml|l|pz|bar\.?|barattol[oi]|cucchiai|cucchiaio|cucch\.?|mazzett[oi]|spicchi|spicchio)(?=\s))?\s*(.+?)\s*$/i;
@@ -807,10 +809,21 @@ function parseIngs(txt){
     var a=aisleOf(n);return{n:n.toLowerCase(),q:q,u:u,a:a,p:0,f:a==="V"||a==="C"}})}
 function parseSteps(txt){return txt.split(/\n/).map(function(l){return l.trim()}).filter(Boolean).slice(0,30).map(function(l){var m=/^(.*?)\s*\|\s*(\d{1,3})\s*$/.exec(l);return m&&m[1]?{x:m[1],m:Number(m[2])}:{x:l.replace(/\s*\|\s*$/,"")}})}
 var SAMPLE=null,SAMPLE_IMG="";
-function impBox(){
-  return'<div class="card stack"><h3>Importa da un sito</h3><p class="hint" style="margin:0">Incolla il link di una ricetta (GialloZafferano, Cucchiaio d\'argento, un blog...): leggo nome, ingredienti e passi.</p><div class="row"><input type="url" id="implink" inputmode="url" autocapitalize="off" placeholder="https://..." style="flex:1;min-width:0"><button type="button" class="btn p" data-act="implink">Leggi</button></div></div>'+
-    '<div class="card stack"><h3>Da una foto</h3><p class="hint" style="margin:0">'+(nativeOcr()?"Un libro, uno screenshot o il quaderno scritto a mano: legge l\'iPhone, gratis e in un attimo.":"Un libro, una rivista, uno screenshot: leggo il testo stampato dalla foto, sul telefono e gratis. Per un quaderno scritto a mano usa il pulsante qui sotto: lo legge l\'iPhone, gratis.")+'</p><label class="btn" style="cursor:pointer">Scegli o scatta una foto<input type="file" id="impocr" accept="image/*" style="display:none"></label>'+(nativeOcr()?"":'<button type="button" class="btn" data-act="scanhint">Scrittura a mano: scansiona con l\'iPhone</button>')+'</div>'+
-    '<div class="card stack"><h3>Importa da Instagram o da un testo</h3><p class="hint" style="margin:0">Apri il post su Instagram, copia la didascalia (tieni premuto sul testo e scegli Copia) e incollala qui sotto. Il sito riconosce da solo ingredienti e passaggi, senza usare Claude.</p><textarea id="imp" rows="5" placeholder="Incolla qui la didascalia o il testo della ricetta"></textarea><div class="row"><button type="button" class="btn p" data-act="importfree">Compila (gratis)</button></div>'+(SAMPLE?'<details><summary class="small muted" style="cursor:pointer;min-height:36px">Testo disordinato o solo uno screenshot?</summary><div class="stack" style="margin-top:8px"><p class="hint" style="margin:0">Claude legge meglio i testi confusi e le immagini, ma usa il tuo utilizzo di Claude.</p>'+(SAMPLE_IMG?'<label class="f">Screenshot (facoltativo)<input type="file" id="impf" accept="'+esc(SAMPLE_IMG)+'"></label>':"")+'<div class="row"><button type="button" class="btn" data-act="import">Compila con Claude</button></div></div></details>':"")+'<p id="impst" class="small muted" style="margin:0" role="status"></p></div>'}
+function impBox(){var nat=nativeOcr();
+  return'<div class="card stack impc" id="impc" data-tab="link"><h3 style="margin:0">Importa una ricetta</h3>'+
+    seg("imptab",[["link","Da un sito"],["foto","Da una foto"],["testo","Da un testo"]],"link").replace('class="seg"','class="seg wide"')+
+    '<div class="imp-p stack" data-p="link"><p class="hint" style="margin:0">Incolla il link di una ricetta (GialloZafferano, un blog, il Cucchiaio...): leggo nome, ingredienti e passi.</p><div class="row"><input type="url" id="implink" inputmode="url" autocapitalize="off" placeholder="https://..." style="flex:1;min-width:0"><button type="button" class="btn p" data-act="implink">Leggi</button></div></div>'+
+    '<div class="imp-p stack" data-p="foto"><p class="hint" style="margin:0">'+(nat?"Un libro, uno screenshot o il quaderno scritto a mano: legge l\'iPhone, gratis e in un attimo.":"Un libro, una rivista, uno screenshot: leggo il testo stampato, sul telefono e gratis.")+'</p><label class="btn p" style="cursor:pointer">Scegli o scatta una foto<input type="file" id="impocr" accept="image/*" style="display:none"></label>'+(nat?"":'<button type="button" class="btn" data-act="scanhint">Scritta a mano? Scansiona con l\'iPhone</button>')+'</div>'+
+    '<div class="imp-p stack" data-p="testo"><p class="hint" style="margin:0">Da Instagram o da un messaggio: copia la didascalia o il testo e incollalo qui. Riconosco da solo ingredienti e passi.</p><textarea id="imp" rows="5" placeholder="Incolla qui il testo della ricetta"></textarea><div class="row"><button type="button" class="btn p" data-act="importfree">Compila</button></div>'+(SAMPLE?'<details><summary class="small muted" style="cursor:pointer;min-height:36px">Testo disordinato o solo uno screenshot?</summary><div class="stack" style="margin-top:8px"><p class="hint" style="margin:0">Claude legge meglio i testi confusi e le immagini, ma usa il tuo utilizzo di Claude.</p>'+(SAMPLE_IMG?'<label class="f">Screenshot (facoltativo)<input type="file" id="impf" accept="'+esc(SAMPLE_IMG)+'"></label>':"")+'<div class="row"><button type="button" class="btn" data-act="import">Compila con Claude</button></div></div></details>':"")+'</div>'+
+    '<p id="impst" class="impst" role="status"></p><div id="impok" class="impok"></div></div>'}
+var impExtra="";
+function impTab(t){var c=$("#impc");if(!c)return;c.classList.remove("done");c.dataset.tab=t;c.querySelectorAll('[data-act="imptab"]').forEach(function(b){b.setAttribute("aria-pressed",String(b.dataset.v===t))})}
+function impDone(title,notes){var c=$("#impc"),ok=$("#impok"),st=$("#impst");if(!c||!ok)return;if(st)st.textContent="";
+  var nn=(impExtra?[impExtra]:[]).concat(notes||[]).filter(Boolean);impExtra="";
+  ok.innerHTML='<span class="okic" aria-hidden="true">✓</span><div class="stack" style="gap:4px;flex:1;min-width:0"><b>'+esc(title)+'</b><span class="small muted">Qui sotto trovi tutto già compilato: controlla e salva.</span>'+(nn.length?'<ul class="impn">'+nn.map(function(x){return"<li>"+esc(x)+"</li>"}).join("")+'</ul>':"")+'</div><button type="button" class="btn sm g" data-act="impagain">Un\'altra</button>';
+  c.classList.add("done");
+  var F=$('form[data-form="recipe"]');if(F){["i","s"].forEach(function(k){var el=F.elements[k];if(el)el.rows=Math.min(14,Math.max(4,String(el.value).split("\n").length+1))});var n=F.elements.n;if(n)setTimeout(function(){try{n.scrollIntoView({block:"center",behavior:"smooth"})}catch(z){}},30)}}
+if(window.MutationObserver)setTimeout(function(){var o=document.getElementById("ov");if(!o)return;new MutationObserver(function(){var st=document.getElementById("impst");if(!st)return;var t=st.textContent,k=!t?"":/^(Leggo|Preparo|Cerco|Apro)/.test(t)?"load":/^(Fatto|Ricetta letta)/.test(t)?"ok":"info";if(st.dataset.k!==k)st.dataset.k=k}).observe(o,{subtree:true,childList:true,characterData:true})},0);
 /*PARSER-START*/
 var UNITS={kg:"kg",g:"g",gr:"g",grammi:"g",grammo:"g",ml:"ml",cl:"cl",l:"l",lt:"l",litro:"l",litri:"l",cucchiaio:"cucch.",cucchiai:"cucch.",cucchiaino:"cucch.",cucchiaini:"cucch.",spicchio:"spicchi",spicchi:"spicchi",mazzetto:"mazzetto",mazzetti:"mazzetto",barattolo:"bar.",barattoli:"bar.",lattina:"bar.",lattine:"bar."};
 var convUsed=false;
@@ -834,13 +847,46 @@ function ingFromLine(l,scale){
     var m2=/^(.+?)\s*[:\-–,]?\s*(\d+(?:[.,]\d+)?)\s*(kg|g|gr|grammi|ml|cl|l|lt|litri?)?$/i.exec(l);
     if(m2&&!/^\d/.test(l)){n=m2[1];q=parseFloat(m2[2].replace(",","."));var u2=(m2[3]||"").toLowerCase();u=u2?UNITS[u2]:""}
     else if(/^\d+(?:[.,]\d+)?$/.test(l))return null}
-  n=n.replace(/,.*$/,"").replace(/\b(large|medium|small|fresh|chopped|diced|sliced|minced|grated|peeled|ripe|boneless|skinless|finely|roughly|heavy)\b/ig,"").replace(/\s*\bto taste\b/ig,"").replace(/\s+/g," ").replace(/\s*\bq\.?\s?b\.?\b/ig,"").replace(/^[\s:,\-]+|[\s:,\-]+$/g,"").trim();
+  n=n.replace(/,.*$/,"").replace(/\b(large|medium|small|fresh|chopped|diced|sliced|minced|grated|peeled|ripe|boneless|skinless|finely|roughly|heavy)\b/ig,"").replace(/\s*\bto taste\b/ig,"").replace(/\s+/g," ").replace(/\s*\bq\.?\s?b\.?\b/ig,"").replace(/^[\s.:,;\-]+|[\s:,;\-]+$/g,"").trim();
   if(!n)return null;
   if(PANTRY.test(n)&&!(q&&/^(g|ml|l|cl)$/.test(u)))return null;
   if(u==="cl"){q*=10;u="ml"}
-  if(q&&scale&&scale!==1){q=q*scale;if(!u)q=Math.max(.5,Math.round(q*2)/2)}
+  if(q&&scale&&scale!==1){q=q*scale;if(!u)q=q>=.75?Math.max(1,Math.round(q)):.5}
   if(!q)return trName(n);
   return fmtN(q)+(u?" "+u:"")+" "+trName(n)}
+/* Titoli da blog: "Carbonara: ricetta originale cremosissima" → "Carbonara". */
+function cleanTitle(t){t=String(t||"").replace(/\s*[|–—-]\s*(giallozafferano|cucchiaio|blog|ricette?|fatto in casa da benedetta|misya|cookist|tavolartegusto|salepepe)\b.*$/i,"").replace(/\s+https?:\/\/\S*/g,"").trim();
+  var m=/^(.{3,60}?)\s*[:|–—-]\s+(.*)$/.exec(t);if(m&&/ricett|originale|facile|veloce|perfett|passo|cremos|segret|trucch|infallibil|della nonna romana|tradizional/i.test(m[2]))t=m[1];
+  t=t.replace(/\s+(ricetta\s+)?(originale|facile|veloce|perfetta|passo passo|cremosissim[ao])(\s+.*)?$/i,"").trim();
+  return t}
+/* Passi da siti e blog: via presentazioni, chiacchiere e consigli in fondo. */
+var CHAT=/fatemi sapere|nei commenti|spero (di|vi|che)|seguit[ei]mi|iscriviti|link in bio|alla prossima|a casa mia|vi aspetto|lasciate? un|condividete|metti(te)? (un )?like|se vi (è piaciuta|piace)|la vera [^.]* proprio come/i;
+function cleanSteps(a){
+  a=a.map(function(x){return String(x||"").replace(/([.!?])\s+/g,"$1\n").split("\n").filter(function(z){return!CHAT.test(z)}).join(" ").trim()}).filter(Boolean);
+  if(a.length>2&&(/\?/.test(a[0])||/^(come (fare|preparare|si prepara)|questa ricetta|la ricetta|ecco )/i.test(a[0])))a.shift();
+  var end=-1;a.forEach(function(x,i){if(end<0&&/(^|\s)(è|e'|sarà) pront[oa]\b|\bsono pront[ie]\b/i.test(x))end=i});
+  if(end<0)a.forEach(function(x,i){if(end<0&&i>=a.length/2&&/\b(servite|servitel[aoie]|impiattate|portate in tavola)\b/i.test(x))end=i});
+  if(end>-1&&end<a.length-1)a=a.slice(0,end+1);
+  return a.filter(function(x){return x.length>3}).slice(0,25)}
+function guessTipo(nm,ings){var all=(nm+" "+ings.join(" ")).toLowerCase();
+  if(/risott|\briso\b|\brice\b|carnaroli|arborio/.test(nm.toLowerCase()))return"riso";
+  if(/pasta|spaghett|penne|rigaton|noodle|tagliatell|fusill|orecchiett|lasagn|maccheron|bucatin|linguin|paccheri|mezze maniche|carbonara|amatrician|gricia|cacio e pepe|gnocch|ravioli|tortellin|trofie|pappardell|fettuccin/.test(all))return"pasta";
+  if(/zuppa|minestr|vellutata|crema di|passato|soup|stew|brodo/.test(nm.toLowerCase()))return"zuppa";
+  if(/frittat|omelet|uova strapazzate|\beggs?\b|uova al/.test(nm.toLowerCase()))return"uova";
+  if(/\briso\b|carnaroli|arborio/.test(all))return"riso";return"altro"}
+/* Dal servizio che legge i siti arrivano già nome, ingredienti e passi: si usano così, senza indovinare. */
+function fromStructured(d){convUsed=false;var notes=[],y=/(\d+)/.exec(d.yield||""),N=y?Number(y[1]):0,scale=1;
+  if(N>0&&N!==2&&N<=12){scale=2/N;notes.push("Ho adattato le quantità da "+N+" a 2 persone.")}
+  var ings=(d.ingredients||[]).map(function(l){return ingFromLine(cleanLine(String(l)),scale)}).filter(Boolean).slice(0,40);
+  var st=cleanSteps(d.steps||[]),tsum=0;
+  var stepsOut=st.map(function(x){var m=/(\d+)\s*(?:[-–]\s*\d+\s*)?(minuti|minuto|minutes?|mins?\b|')/i.exec(x),mm=m?Number(m[1]):0;if(mm>0&&mm<=180){tsum+=mm;return x+" | "+mm}return x});
+  var nm=cleanTitle(d.name||""),lc=(nm+" "+ings.join(" ")).toLowerCase(),minuti=d.minutes>0?Math.max(5,Math.min(180,d.minutes)):Math.max(5,Math.min(180,tsum>0?tsum+10:30));
+  if(!(d.minutes>0))notes.push("Il tempo totale è una stima.");if(convUsed)notes.push("Ho convertito le misure inglesi: controllale.");
+  return{notes:notes,d:{nome:nm,minuti:minuti,tipo:guessTipo(nm,ings),costo:null,
+    pesce:/pesce|salmon|merluzz|tonno|gamber|baccal|orata|branzin|calamar|cozze|vongol|acciug/.test(lc),
+    carne:/\bcarne\b|pollo|manzo|maiale|pancett|guancial|salsicc|prosciutt|vitello|tacchino|macinato|speck|bresaol|mortadell/.test(lc),
+    legumi:/legumi|ceci|lenticchi|fagioli|piselli|fave|borlott/.test(lc),uova:/\buova\b|\buovo\b|tuorl|album/.test(lc),
+    ingredienti:ings.join("\n"),passi:stepsOut.join("\n")}}}
 function parseText(txt){
   convUsed=false;var notes=[],raw=txt.split(/\r?\n/).map(function(l){return l.trim()}).filter(function(l){return l&&!/^[#@.·\s]+$/.test(l)});
   raw=raw.filter(function(l){return!/^(#|@)/.test(l)&&!/^(seguimi|salva|condividi|metti like|link in bio|tagga|follow me|save this|share this)/i.test(l)});
@@ -848,7 +894,7 @@ function parseText(txt){
   var j0=[],mode="",anyNum=raw.some(function(l){return/^\d+\s*[.)]\s+\S/.test(l)});
   raw.forEach(function(l){var c=cleanLine(l);if(!c)return;var num=/^\d+\s*[.)]\s+\S/.test(l),prev=j0[j0.length-1],hd=IH.test(c)||PH.test(c);
     var join=false;
-    if(prev&&!num&&!hd&&!IH.test(prev.t)&&!PH.test(prev.t)){
+    if(prev&&!num&&!hd&&!/^https?:/i.test(c)&&!/^https?:/i.test(prev.t)&&!IH.test(prev.t)&&!PH.test(prev.t)){
       if(/^(q\.?\s?b\.?|qb)$/i.test(c)||/^(grattugiat|tritat|sminuzzat|fus|tagliat|sbucciat|lessat)[oaie]$/i.test(c)||(/^(di|del|della|e|d')\b/i.test(c)&&!/\d/.test(c)&&c.length<30))join=true;
       else if(mode==="step")join=(anyNum&&prev.num)||(!/[.!?:;]$/.test(prev.t)&&/^([a-zà-ù]|\d+\s*(minut|or[ae]|gradi|°))/.test(c));
       else if(mode!=="ing")join=/^[a-zà-ù]/.test(c)&&!/[.!?:;]$/.test(prev.t)&&prev.t.length>28&&!/^\d/.test(prev.t)}
@@ -862,6 +908,7 @@ function parseText(txt){
   var title="";for(var i=0;i<lines.length;i++){if(IH.test(lines[i])||PH.test(lines[i])||(lines[i].match(/[a-zà-ù]/gi)||[]).length<4||/^(pagina|pag\.?|p\.)\s*\d+$/i.test(lines[i]))continue;title=lines[i];break}
   title=title.replace(/[:!]+$/,"").split(/[.!?]\s/)[0].replace(/[\s,\-–]+(pront[oaie]|fatt[oaie]|ricetta)\s+in\s+\d+.*$/i,"").replace(/[\s,\-–]+in\s+\d+\s*(min|minuti)\b.*$/i,"").slice(0,70).trim();
   if(title&&title===title.toUpperCase())title=title.charAt(0)+title.slice(1).toLowerCase();
+  title=cleanTitle(title);
   var ingRaw=[],stepRaw=[];
   if(ih>-1){
     var inl=lines[ih].replace(IH,"").replace(/^[^:]*:/,"").trim();
@@ -883,7 +930,7 @@ function parseText(txt){
   var byLines=false,numbered=raw.some(function(l){return/^\d+\s*[.)]\s+\S/.test(l)}),steps=[];
   if(ph>-1&&numbered||stepRaw.length>1&&stepRaw.every(function(l){return l.length<220})){steps=stepRaw.slice();byLines=true}
   else steps=stepRaw.join(" ").replace(/([.!?])\s+/g,"$1\n").split("\n");
-  var merged=[];steps.map(function(x){return x.trim()}).filter(function(x){return x&&!/^(buon appetito|buona cena|buon pranzo|enjoy|bon appetit)/i.test(x)}).forEach(function(x){if(!byLines&&merged.length&&x.length<18)merged[merged.length-1]+=" "+x;else merged.push(x)});
+  steps=cleanSteps(steps);var merged=[];steps.map(function(x){return x.trim()}).filter(function(x){return x&&!/^(buon appetito|buona cena|buon pranzo|enjoy|bon appetit)/i.test(x)}).forEach(function(x){if(!byLines&&merged.length&&x.length<18)merged[merged.length-1]+=" "+x;else merged.push(x)});
   var tsum=0;
   var stepsOut=merged.slice(0,25).map(function(x){
     var m=/(\d+)\s*(?:[-–]\s*\d+\s*)?(minuti|minuto|minutes?|mins?\b|')/i.exec(x),h=/(\d+)\s*(?:or[ae]|hours?|hrs?)\b/i.exec(x),mm=0;
@@ -892,11 +939,10 @@ function parseText(txt){
   if(!stepsOut.length)notes.push("Non ho trovato i passaggi.");
   var tm=/(?:tempo|totale|total time|ready in|cook time|prep time|pront[oaie] in|in soli)[^\d]{0,15}(\d+)\s*(?:min|minuti|minutes|')/i.exec(all),minuti=tm?Number(tm[1]):(tsum>0?tsum+10:30);
   minuti=Math.max(5,Math.min(180,minuti));if(!tm)notes.push("Il tempo totale è una stima.");
-  var lc=all.toLowerCase(),nm=title.toLowerCase(),tipo="altro";
-  if(/risott|\briso\b|\brice\b/.test(nm))tipo="riso";else if(/pasta|spaghett|penne|rigaton|noodle|tagliatell|fusill|orecchiett|lasagn|maccheron/.test(nm))tipo="pasta";else if(/zuppa|minestr|vellutata|crema|passato|soup|stew/.test(nm))tipo="zuppa";else if(/frittat|omelet|uova|eggs/.test(nm))tipo="uova";
+  var lc=all.toLowerCase(),tipo=guessTipo(title,ings);
   return{notes:notes,d:{nome:title,minuti:minuti,tipo:tipo,costo:null,
     pesce:/pesce|salmon|merluzz|tonno|gamber|baccal|orata|branzin|calamar|cozze|\bfish\b|\bcod\b|\btuna\b|shrimp|prawn|seafood/.test(lc),
-    carne:/\bcarne\b|pollo|manzo|maiale|pancett|guancial|salsicc|prosciutt|vitello|tacchino|macinato|speck|\bmeat\b|chicken|beef|pork|bacon|sausage|\bham\b|turkey|lamb/.test(lc),
+    carne:/\bcarne\b|pollo|manzo|maiale|pancett|guancial|salsicc|prosciutt|vitello|tacchino|macinato|speck|bresaol|mortadell|\bmeat\b|chicken|beef|pork|bacon|sausage|\bham\b|turkey|lamb/.test(lc),
     legumi:/legumi|ceci|lenticchi|fagioli|piselli|fave|borlott|chickpea|lentil|\bbeans?\b|\bpeas\b/.test(lc),
     uova:/\buova\b|\buovo\b|frittat|\beggs?\b|omelet/.test(lc),
     ingredienti:ings.join("\n"),passi:stepsOut.join("\n")}}}
@@ -913,7 +959,7 @@ function runFree(){
   var r=parseText(txt);
   if(!r.d.ingredienti&&!r.d.passi){st.textContent="Non ho trovato ingredienti né passaggi. Prova a incollare il testo intero"+(SAMPLE?" oppure usa Claude qui sotto.":".");return}
   fillFrom(F,r.d);
-  st.textContent="Fatto. "+r.notes.join(" ")+" Controlla i campi e correggi quello che serve, poi salva."}
+  impDone(r.d.nome?"Ricetta letta: "+r.d.nome:"Ricetta letta",r.notes)}
 function ingLine(i){return(i.q?i.q+(i.u&&i.u!=="pz"?" "+i.u:"")+" ":"")+i.n}
 function buildCustom(fd){
   var name=String(fd.get("n")||"").trim();if(!name)return{err:"Scrivi il nome del piatto."};
@@ -1256,7 +1302,7 @@ function routeFromLink(){var h="",q="";try{h=location.hash.slice(1);q=location.s
   renderMain();
   if(go==="importa"){ov={type:"edit",id:null,err:""};renderOv();var url=/https?:\/\/[^\s"'<>]+/i.exec(val);
     setTimeout(function(){if(url&&!/instagram\.com|tiktok\.com|facebook\.com/i.test(url[0])&&online()){var il=$("#implink");if(il)il.value=url[0];importLink(url[0])}
-      else{var tx=$("#imp"),rest=url?val.replace(url[0],""):val;if(tx){if(rest.replace(/\s/g,"").length>40){tx.value=val;runFree()}else{var il2=$("#implink");if(il2&&url)il2.value=url[0];var st=$("#impst");if(st)st.textContent=url&&!online()?"Per leggere i siti entra con il tuo account (scheda Tu).":"Da Instagram arriva solo il link: apri il post, copia la didascalia e incollala qui sotto."}}}},60)}
+      else{var tx=$("#imp"),rest=url?val.replace(url[0],""):val;if(tx){if(rest.replace(/\s/g,"").length>40){tx.value=val;runFree()}else{var il2=$("#implink");if(il2&&url)il2.value=url[0];impTab("testo");var st=$("#impst");if(st)st.textContent=url&&!online()?"Per leggere i siti entra con il tuo account (scheda Tu).":"Da Instagram arriva solo il link: apri il post, copia la didascalia e incollala qui sotto."}}}},60)}
   else if(go==="aggiungi"&&val){var ad=addShop(val);renderMain();toast(ad.length?"In lista: "+ad.join(", "):"Era già tutto in lista.")}
   else if(go==="frigo"&&val){var af=addFridge(val);shopSec="frigo";renderMain();toast(af.length?"Nel frigo: "+af.join(", "):"Era già tutto nel frigo.")}
   else if(go==="aggiungi"){ov={type:"quick",sec:"spesa"};renderOv();setTimeout(function(){var i=$("#qsn");if(i)i.focus()},80)}
@@ -1275,8 +1321,8 @@ document.addEventListener("change",function(e){
   if(e.target&&e.target.id==="impocr"&&e.target.files&&e.target.files[0]){var fo=e.target.files[0],ist=$("#impst");e.target.value="";
     if(ist)ist.textContent=ocrReady()?"Leggo la foto...":"Preparo il lettore (la prima volta scarica circa 6 MB, poi resta sul telefono)...";
     ocrText(fo,function(pr){var s1=$("#impst");if(s1)s1.textContent="Leggo la foto... "+Math.round(pr*100)+"%"}).then(function(t){var tx=$("#imp");if(!tx)return;
-      if(t.replace(/\s/g,"").length<20){$("#impst").textContent="Nella foto non vedo abbastanza testo. "+LIVETXT;return}
-      if(ocrConf<55){tx.value="";$("#impst").textContent="Non riesco a leggere bene questa foto: forse è scritta a mano. "+LIVETXT;tx.focus();return}
+      if(t.replace(/\s/g,"").length<20){impTab("testo");$("#impst").textContent="Nella foto non vedo abbastanza testo. "+LIVETXT;return}
+      if(ocrConf<55){tx.value="";impTab("testo");$("#impst").textContent="Non riesco a leggere bene questa foto: forse è scritta a mano. "+LIVETXT;tx.focus();return}
       tx.value=t.trim();runFree()}).catch(function(x){try{console.warn("ocr",x)}catch(z){}var s2=$("#impst");if(s2)s2.textContent=x&&x.message||"Non riesco a leggere la foto."});return}
   if(e.target&&e.target.id==="frrcpt"&&e.target.files&&e.target.files[0]){var fr3=e.target.files[0];e.target.value="";
     frSay(ocrReady()?"Leggo lo scontrino...":"Preparo il lettore (la prima volta scarica circa 6 MB, poi resta sul telefono)...");
@@ -1338,7 +1384,9 @@ document.addEventListener("click",function(e){
     case"aismv":var ao=aisleOrder(),ai=ao.indexOf(v),aj=ai+Number(el.dataset.d);if(ai>-1&&aj>=0&&aj<ao.length){ao.splice(ai,1);ao.splice(aj,0,v);state.aisles=ao;touch();renderMain()}break;
     case"aisreset":delete state.aisles;touch();renderMain();break;
     case"copy":if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(v).then(function(){toast("Copiato: incollalo nel comando.")},function(){prompt("Copia",v)});else prompt("Copia",v);break;
-    case"scanhint":var ti=$("#imp");if(ti){ti.scrollIntoView({block:"center"});ti.focus()}var sh=$("#impst");if(sh)sh.textContent="Ora tocca ancora la casella qui sopra e scegli “Scansiona testo” (l\'icona con le righe dentro un riquadro): inquadra il quaderno e premi Inserisci. Poi tocca Compila.";break;
+    case"scanhint":impTab("testo");var ti=$("#imp");if(ti){ti.scrollIntoView({block:"center"});ti.focus()}var sh=$("#impst");if(sh)sh.textContent="Ora tocca ancora la casella qui sopra e scegli “Scansiona testo” (l\'icona con le righe dentro un riquadro): inquadra il quaderno e premi Inserisci. Poi tocca Compila.";break;
+    case"imptab":impTab(v);break;
+    case"impagain":impTab("link");var il0=$("#implink");if(il0){il0.value="";il0.focus()}break;
     case"implink":importLink((($("#implink")||{}).value||"").trim());break;
     case"rcsave":document.querySelectorAll('[data-chg="rcname"]').forEach(function(x){var it=ov.items[Number(x.dataset.i)];if(it)it.n=x.value.trim().toLowerCase()});
       var add=ov.items.filter(function(x){return x.on&&x.n}),nadd=0,nck=0;

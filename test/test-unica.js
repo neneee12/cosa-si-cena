@@ -108,6 +108,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR
 
   // ---------- import da testo: fonte e stato ----------
   await tabTo('ricette'); await page.click('[data-act="newrecipe"]');
+  await page.click('[data-act="imptab"][data-v="testo"]');
   await page.fill('#imp', 'Vellutata di zucca\nIngredienti per 2 persone:\n400 g zucca\n1 patata\n1 cipolla\nPreparazione:\nTaglia la zucca e la patata.\nCuoci in pentola con acqua per 20 minuti.\nFrulla e servi.\nhttps://www.instagram.com/p/ABC123/');
   await page.click('[data-act="importfree"]');
   await page.click('form[data-form="recipe"] button[type="submit"]');

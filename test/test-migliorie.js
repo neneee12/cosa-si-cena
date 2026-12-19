@@ -106,6 +106,7 @@ const NOW = new Date('2026-12-14T10:00:00'); // lunedì
   ok(/#ricetta=/.test(await A.evaluate(() => window.__shared)), 'una ricetta di base si condivide con un link corto');
   await A.click('.sheet [data-act="closeov"]'); await A.click('[data-act="colsel"][data-v=""]');
   await A.click('[data-act="newrecipe"]');
+  await A.click('[data-act="imptab"][data-v="testo"]');
   await A.fill('#imp', 'Crema di ceci al rosmarino\nIngredienti:\n2 barattoli ceci\n1 rametto rosmarino\nPreparazione:\nScalda i ceci con il rosmarino.\nFrulla tutto con un filo d\'olio.');
   await A.click('[data-act="importfree"]'); await A.click('form[data-form="recipe"] button[type="submit"]'); await wait(300);
   const cid = (await st(A)).custom[0].id;

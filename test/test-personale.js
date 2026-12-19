@@ -39,6 +39,7 @@ const srv = http.createServer((q, r) => { const p = path.join(root, decodeURICom
   await A.fill('form[data-form="accname"] input', 'Agnese'); await A.click('form[data-form="accname"] button'); await wait(1100);
   ok(F.db.personal[ua] && F.db.personal[ua].name === 'Agnese', 'il nome si salva online');
   await tab(A, 'ricette'); await A.click('[data-act="newrecipe"]');
+  await A.click('[data-act="imptab"][data-v="testo"]');
   await A.fill('#imp', 'Torta salata di porri\nIngredienti:\n1 rotolo pasta sfoglia\n2 porri\n2 uova\nPreparazione:\nStufa i porri.\nMescola con le uova e cuoci in forno per 30 minuti.');
   await A.click('[data-act="importfree"]'); await A.click('form[data-form="recipe"] button[type="submit"]');
   await wait(1200);
