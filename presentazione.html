@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; object-src 'none'; base-uri 'self'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Cosa si cena · il menù di casa, deciso in un attimo</title>
 <meta name="description" content="Il menù della settimana, la spesa per corsie e la cena di stasera, per due. Gratis, senza pubblicità, funziona anche senza rete.">
@@ -39,6 +39,7 @@
   .steps li::before{content:counter(s);width:28px;height:28px;border-radius:50%;background:var(--soft);color:var(--accent);font-weight:700;display:grid;place-items:center;flex:none}
   footer{color:var(--muted);font-size:13.5px;display:flex;gap:14px;flex-wrap:wrap;border-top:1.5px solid var(--line);padding-top:18px}
   footer a{color:inherit}
+  .vid video{display:block;width:min(100%,360px);aspect-ratio:9/16;margin:14px auto 0;border-radius:22px;background:#1c1829;box-shadow:0 8px 26px rgba(20,14,40,.28)}
   @media (min-width:820px){.lhero{grid-template-columns:1.1fr 1fr}.lhero h1{font-size:60px}.gal{justify-content:center;overflow:visible;flex-wrap:nowrap}.gal img{width:180px}}
 </style>
 </head>
@@ -62,6 +63,11 @@
     <img src="presentazione/cucina.jpg" alt="La modalità cucina con timer" loading="lazy">
     <img src="presentazione/importa.jpg" alt="Una ricetta importata da un link" loading="lazy">
   </div>
+
+  <section class="sec vid">
+    <h2>Guarda come funziona</h2>
+    <video src="presentazione/video.mp4" poster="presentazione/video-poster.jpg" controls playsinline preload="none" aria-label="Video di presentazione di Cosa si cena, 40 secondi"></video>
+  </section>
 
   <section class="feat" aria-label="Cosa fa">
     <div><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg><b>Il menù si fa da solo</b><span>Cinque cene dalla domenica al giovedì, scelte sui vostri gusti, sul tempo che avete e sul budget. Bloccate quelle che vi piacciono, rimescolate le altre.</span></div>
