@@ -921,7 +921,7 @@ function ingFromLine(l,scale){
       var tail=(m2[4]||"").trim().replace(/^(circa|ca\.?|c\.ca|più o meno|abbondanti?)\b\s*/i,"").trim();
       if(tail){if(COUNTW.test(tail)&&!u){n=tail.split(/\s+/)[0]+" di "+n+(/\s/.test(tail)?" "+tail.replace(/^\S+\s*/,""):"")}else n=n+" "+tail}}
     else if(/^\d+(?:[.,]\d+)?$/.test(l))return null}
-  n=n.replace(/^il\s+(?=succo|scorza)/i,"").replace(/^circa\s+(di\s+)?/i,"").replace(/,(?!\d).*$/,"").replace(/\s*\+.*$/,"").replace(/\b(large|medium|small|fresh|chopped|diced|sliced|minced|grated|peeled|ripe|boneless|skinless|finely|roughly|heavy)\b/ig,"").replace(/\s*\bto taste\b/ig,"").replace(/\s+/g," ").replace(/\s*\bq\.?\s?b\.?\b/ig,"").replace(/^[\s.:,;\-]+|[\s:,;\-]+$/g,"").trim();
+  n=n.replace(/^il\s+(?=succo|scorza)/i,"").replace(/^circa\s+(di\s+)?/i,"").replace(/,(?!\d).*$/,"").replace(/\s*\+.*$/,"").replace(/\b(large|medium|small|fresh|chopped|diced|sliced|minced|grated|peeled|ripe|boneless|skinless|finely|roughly|heavy)\b/ig,"").replace(/\s*\bto taste\b/ig,"").replace(/\s+/g," ").replace(/\s*\bq\.?\s?b\b\.?/ig,"").replace(/^[\s.:,;\-]+|[\s:,;\-]+$/g,"").trim();
   if(!n)return null;
   if(PANTRY.test(n)&&!(q&&/^(g|ml|l|cl)$/.test(u)))return null;
   if(u==="cl"){q*=10;u="ml"}
@@ -987,13 +987,14 @@ function fromStructured(d){convUsed=false;var notes=[],y=/(\d+)/.exec(d.yield||"
     legumi:/legumi|ceci|lenticchi|fagioli|piselli|fave|borlott/.test(lc),uova:/\buova\b|\buovo\b|tuorl|album/.test(lc),
     ingredienti:ings.join("\n"),passi:stepsOut.join("\n")}}}
 /* Dopo i passi, sui siti arrivano tempo, vino, pulsanti Condividi, firma e commenti. */
-var STOPSEC=/^(tempo (totale|di preparazione|di cottura)|vino abbinato|abbinamento|condividi|share\b|#|tag:|questo articolo|nessun commento|\d+ commenti|lascia un commento|commenti\b|leggi anche|potrebbe interessarti|ti potrebbe|articoli correlati|ricette correlate|iscriviti|newsletter|seguici|continua a leggere|pubblicit|ultimi articoli|potrebbero interessarti|conservazione\b|consigli\b|curiosit|note\b|varianti?\b|altre ricette|domande e risposte|scopri (altre|di più|anche)|resta aggiornato|ogni giorno nuove|se ti è piaciuta|il libro di|giornalista|ricette? simil)/i;
+var STOPSEC=/^(tempo (totale|di preparazione|di cottura)|vino abbinato|abbinamento|condividi|share\b|#|tag:|questo articolo|nessun commento|\d+ commenti|lascia un commento|commenti\b|leggi anche|potrebbe interessarti|ti potrebbe|articoli correlati|ricette correlate|iscriviti|newsletter|seguici|continua a leggere|ultimi articoli|qualche consiglio|potrebbero interessarti|conservazione\b|consigli\b|curiosit|note\b|varianti?\b|altre ricette|domande e risposte|scopri (altre|di più|anche)|resta aggiornato|ogni giorno nuove|se ti è piaciuta|il libro di|giornalista|ricette? simil)/i;
 var NSTEP=/^\d{1,2}\s*[.)]?\s+[A-ZÀ-Ý][a-zà-ù']*(ate|ete|ite|are|ere|ire)\b/;
 var VERB=/^[a-zà-ù']{2,}(are|ere|ire|ate|ete|ite)\b/i;
 var ING_Q=/(?:\b\d+(?:[.,]\d+)?\s*(?:kg|g|gr|ml|cl|l|lt)\b|\bq\.?\s?b\.?(?:\s|$)|^\d+(?:[.,]\d+)?\s+(?!min|ore\b|ora\b|voti|persone|porzion|step|foto|giorni|commenti)[a-zà-ù]{3,})/i;
 var ENDI=/^(inviami|inviati|invia la|copia lista|salva nella lista|vai alla lista|aggiungi alla lista|aggiungi alla spesa|lista della spesa|gli utensili|pubblicit|ascolta|video consigliato|tempi e dosi|tempo (preparazione|cottura|riposo|totale)\b|dosi:|difficolt|stampa)/i;
 var QONLY=/^(?:(?:\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+)?|\d+\s*\/\s*\d+|[½¼¾])\s*(?:kg|g|gr|grammi|ml|cl|l|lt|litri?|cucchiai[oi]?|cucchiaini?|spicchi[o]?|mazzett[oi]|bustin[ae]|pizzico|foglie|rametti|fett[ae]|bicchier[ei]|tazz[ae]|noce)?|q\.?\s?b\.?(?:\s+.*)?)\s*$/i;
 var ING_HDR=/^(per (?:la|il|lo|i|le|gli|l')\s?\S*|per (?:farcire|condire|guarnire|decorare|servire|completare|ungere)|inoltre|guarnizione|ingredienti (?:per|:)|per )\s*:?\s*$|^per (?:la|il|lo|i|le|gli|l'|farcire|condire|guarnire|decorare)\s?[^\d]{0,30}:?$/i;
+var NUTR=/^(calorie per porzione|energia|kcal|carboidrati|proteine|grassi|saturi|fibre|sodio|zuccheri|di cui zuccheri|g|mg|dati forniti da|attenzione\. i valori.*)$/i;
 var ING_QUAL=/^(già|tritat|grattugiat|sminuzzat|lessat|sgocciolat|a pezzi|a cubetti|a fette|per\s|circa|facoltativ|opzional|sbucciat|tagliat)/i;
 /* Sui siti il nome e la quantità stanno su righe diverse ("500 g" / "macinato misto", oppure "SPAGHETTI" / "200 g"): si rimettono insieme. */
 function pairIngs(a){var out=[],pq=null,pn=null;
@@ -1021,9 +1022,10 @@ function parseText(txt){
   var lines=j0.map(function(x){return x.t}),all=lines.join(" "),nsAt=-1;j0.forEach(function(x,i){if(nsAt<0&&x.ns)nsAt=i});
   var ih=-1,ph=-1;lines.forEach(function(l,i){if(ih<0&&IH.test(l))ih=i;else if(ph<0&&PH.test(l)&&(ih<0||i>ih))ph=i});
   /* Pagina intera copiata: "Ingredienti" compare nel menu, nei consigli, nella lista della spesa. Vale quello seguito da più righe con quantità. */
-  var best=-1,bs=1;lines.forEach(function(l,i){if(!(IH.test(l)||/^dosi per\b/i.test(l)))return;var sc=0;for(var j=i+1;j<Math.min(lines.length,i+18);j++){var L2=lines[j];if(PH.test(L2)||ENDI.test(L2))break;if(ING_Q.test(L2))sc++}if(sc>bs){bs=sc;best=i}});
-  if(best>-1&&best!==ih){ih=best;ph=-1;for(var pq2=ih+1;pq2<lines.length;pq2++){var Lp=lines[pq2];if((PH.test(Lp)||/^step\s*1\b/i.test(Lp))&&!/^(preparazione|cottura|totale)\s*:?\s*(\d|$)/i.test(Lp)||(/^preparazione$/i.test(Lp)&&!/^\d+\s*(min|minuti|ore|h)\b/i.test(lines[pq2+1]||"")))if(!/^(preparazione|cottura|totale)\s*:?\s*\d/i.test(Lp)&&!(/^preparazione$/i.test(Lp)&&/^\d+\s*(min|minuti|ore|h)\b/i.test(lines[pq2+1]||""))){ph=pq2;break}}}
-  else if(ph>-1&&(/^(preparazione|cottura|totale)\s*:?\s*\d/i.test(lines[ph])||(/^preparazione$/i.test(lines[ph])&&/^\d+\s*(min|minuti|ore|h)\b/i.test(lines[ph+1]||"")))){var ph2=-1;for(var pq3=ph+1;pq3<lines.length;pq3++)if(PH.test(lines[pq3])&&!/^(preparazione|cottura|totale)\s*:?\s*\d/i.test(lines[pq3])){ph2=pq3;break}ph=ph2}
+  var best=-1,bs=1;lines.forEach(function(l,i){if(!(IH.test(l)||/^dosi per\b/i.test(l)))return;var sc=0;for(var j=i+1;j<Math.min(lines.length,i+34);j++){var L2=lines[j];if(PH.test(L2)||ENDI.test(L2))break;if(ING_Q.test(L2)&&!NUTR.test(L2))sc++}if(sc>bs){bs=sc;best=i}});
+  if(best>-1&&best!==ih)ih=best;
+  var timeHead=function(i){var L=lines[i];return/^(preparazione|cottura|totale)\s*:?\s*\d/i.test(L)||(/^(preparazione|cottura)$/i.test(L)&&/^\d+\s*(min|minuti|ore|h)\b/i.test(lines[i+1]||""))};
+  if(ih>-1&&(best>-1||ph<ih||(ph>-1&&timeHead(ph)))){ph=-1;for(var pq2=ih+1;pq2<lines.length;pq2++){var Lp=lines[pq2];if((PH.test(Lp)||/^step\s*1\b/i.test(Lp))&&!timeHead(pq2)){ph=pq2;break}}}
   var sv=/(?:per|x|dosi per|dosi)\s*:?\s*(\d+)\s*(?:persone|porzioni|pers\.?|p\b)|(\d+)\s*(?:porzioni|servings?)|serves\s*(\d+)|(?:for|serving)\s*(\d+)\s*(?:people|persons|servings)/i.exec(all),N=sv?Number(sv.slice(1).filter(Boolean)[0]):0,scale=1;
   if(N>0&&N!==2){scale=2/N;notes.push("Ho adattato le quantità da "+N+" a 2 persone.")}
   var title="";for(var i=0;i<lines.length;i++){if(IH.test(lines[i])||PH.test(lines[i])||(lines[i].match(/[a-zà-ù]/gi)||[]).length<4||/^(pagina|pag\.?|p\.)\s*\d+$/i.test(lines[i]))continue;title=lines[i];break}
@@ -1033,9 +1035,9 @@ function parseText(txt){
   var NAVT=/\bmenu\b|speciale|\bnews\b|^home\b|^ricette?$|\bshop\b|accedi|login|\bcerca|cookie|sponsor|newsletter|^chiedi|scarica|seguici|^primi piatti$|^benessere$|^antipasti$|^dolci$|^secondi|^fatto in casa da benedetta$|^le ricette di |^ricette? di /i;
   var navy=NAVT.test(title)||/>/.test(title);
   if(ih>12||navy){var tt="";
-    lines.forEach(function(l){if(!tt){var m=/^come (?:preparare|fare|si prepara)[:\s]+(?:(?:il|la|lo|i|gli|le|l')\s*)?([^.!?]{3,70})$/i.exec(l);if(m)tt=m[1]}});
-    if(!tt)lines.forEach(function(l){if(!tt&&/^home\s*>/i.test(l)){var sg=l.split(/\s*>\s*/);tt=sg[sg.length-1]}});
-    if(!tt&&navy&&ih>0){var pl=lines[ih-1];if(pl&&pl.length<=60&&pl.split(/\s+/).length>=2&&!/[.!?]$/.test(pl)&&!NAVT.test(pl))tt=pl}
+    lines.forEach(function(l){if(!tt){var m=/^come (?:preparare|fare|si prepara)[:\s]+(?:(?:(?:il|la|lo|i|gli|le)\s+|l')?)([^.!?]{3,70})$/i.exec(l);if(m)tt=m[1];else if(/^come (?:preparare|fare|si prepara):?$/i.test(l)){var nx=lines[lines.indexOf(l)+1];if(nx&&nx.length<=70&&!/[.!?]$/.test(nx)&&!/^(mostra|video)/i.test(nx))tt=nx}}});
+    if(!tt)lines.forEach(function(l,i){if(!tt&&(/^home\s*>/i.test(l)||(l.match(/\s[»>]\s/g)||[]).length>=2)){var sg=l.split(/\s*[»>]\s*/),lastg=sg[sg.length-1].replace(/[….]+$/,"");tt=lines[i+1]&&lines[i+1].toLowerCase().indexOf(lastg.toLowerCase().slice(0,15))===0&&lines[i+1].length<=70?lines[i+1]:lastg}});
+    if(!tt&&navy&&ih>0){var pl=lines[ih-1];if(pl&&pl.length<=60&&!/:/.test(pl)&&pl.split(/\s+/).length>=2&&!/[.!?]$/.test(pl)&&!NAVT.test(pl))tt=pl}
     if(tt){var low=tt.toLowerCase().replace(/[\s:]+$/,""),hit=null;lines.forEach(function(l){if(!hit&&l.length<=90&&!/[.!?]$/.test(l)&&cleanTitle(l).toLowerCase()===low)hit=l});title=hit||tt;if(title===title.toUpperCase())title=title.charAt(0)+title.slice(1).toLowerCase();title=title.charAt(0).toUpperCase()+title.slice(1)}}
   title=cleanTitle(title);
   var ingRaw=[],stepRaw=[];
@@ -1044,7 +1046,12 @@ function parseText(txt){
     if(inl&&/,/.test(inl))inl.split(/,\s*/).forEach(function(x){ingRaw.push(x)});
     var end=ph>ih?ph:lines.length;
     if(ph<0&&nsAt>ih)end=nsAt;
-    for(var j=ih+1;j<end;j++){var L=lines[j];if(/^\d+\s*k?cal\b|\bk?cal\s*\/|calorie/i.test(L)){if(/^calorie per porzione/i.test(L)&&ingRaw.length&&/^[\d.,]+$/.test(ingRaw[ingRaw.length-1]))ingRaw.pop();continue}
+    var nutr=0;
+    for(var j=ih+1;j<end;j++){var L=lines[j];
+      if(/^calorie per porzione/i.test(L)){nutr=1;if(ingRaw.length&&/^[\d.,]+$/.test(ingRaw[ingRaw.length-1]))ingRaw.pop();continue}
+      if(nutr){if(/^attenzione\. i valori/i.test(L)||(/^(g|mg|kcal)$/i.test(L)&&0))nutr=0;if(nutr||/^attenzione/i.test(L))continue}
+      if(/^dosi( per)?:?$/i.test(L)){if(/^\d+$/.test(lines[j+1]||"")&&/^(persone|porzioni)/i.test(lines[j+2]||""))j+=2;continue}
+      if(/^\d+\s*k?cal\b|\bk?cal\s*\/|calorie/i.test(L)){if(/^calorie per porzione/i.test(L)&&ingRaw.length&&/^[\d.,]+$/.test(ingRaw[ingRaw.length-1]))ingRaw.pop();continue}
       if(ENDI.test(L)){end=j;break}
       if(ingRaw.length&&(L.length>70||/[.!?]\s+[A-ZÀ-Ý]/.test(L)&&(ph<0||L.split(/\s+/).length>8))){end=j;break}
       if(/^[\d.,]+$/.test(L)&&lines[j+1]&&/^calorie per porzione/i.test(lines[j+1]))continue;
@@ -1052,9 +1059,9 @@ function parseText(txt){
     ingRaw=ingRaw.filter(function(x){return!ING_HDR.test(x)});
     if(ingRaw.some(function(x){return QONLY.test(x)}))ingRaw=pairIngs(ingRaw);
     if(ingRaw.some(function(x){return/[•·▪]/.test(x)}))ingRaw=ingRaw.join(" ").split(/\s*[•·▪]\s*/).filter(function(x){return x.trim()});
-    stepRaw=lines.slice(ph>-1?ph+1:end).filter(function(x){return!/^\d{1,3}\.?$/.test(x)}).map(function(x){return x.replace(/^step\s*\d+\s*[:.\-]?\s*/i,"")}).filter(function(x,k){return x&&!(/^(come (si )?(fare|preparare|prepara)\b|modalità|mostra le immagini|video consigliato|ricetta\s)/i.test(x)&&!/[.!?]$/.test(x)&&x.length<100)&&!(k<3&&title&&cleanTitle(x).toLowerCase()===title.toLowerCase())});
-    var se=-1;stepRaw.forEach(function(l,k){if(se<0&&STOPSEC.test(l))se=k});if(se>-1)stepRaw=stepRaw.slice(0,se);
-    if(ph>-1){var rem=lines[ph].replace(PH,"").replace(/^[\s:.\-]+/,"");if(rem)stepRaw.unshift(rem)}
+    stepRaw=lines.slice(ph>-1?ph+1:end).filter(function(x){return!/^\d{1,3}\.?$/.test(x)}).map(function(x){return x.replace(/^step\s*\d+\s*[:.\-]?\s*/i,"")}).filter(function(x,k){return x&&!/^(pubblicità|advertisement|continua a leggere sotto)$/i.test(x)&&!(/^(come (si )?(fare|preparare|prepara)\b|modalità|mostra le immagini|video consigliato|ricetta\s)/i.test(x)&&!/[.!?]$/.test(x)&&x.length<100)&&!(k<3&&title&&cleanTitle(x).toLowerCase()===title.toLowerCase())});
+    var se=-1;stepRaw.forEach(function(l,k){if(se<0&&(STOPSEC.test(l)||(ih>12&&k>=2&&l.split(/\s+/).length<=8&&!/[.!?:;»”)\d]$/.test(l)&&/^[A-ZÀ-Ý]/.test(l))))se=k});if(se>-1)stepRaw=stepRaw.slice(0,se);
+    if(ph>-1){var rem=lines[ph].replace(PH,"").replace(/^[\s:.\-]+/,"");if(rem&&!(/^come\b/i.test(lines[ph])&&rem.length<90&&!/[.!?]$/.test(rem)))stepRaw.unshift(rem)}
   }else{
     notes.push("Non ho trovato la parte ingredienti: ho cercato le quantità nel testo.");
     var ti=-1,qn=0,fv=-1;lines.forEach(function(l,i){if(ti<0&&cleanTitle(l).toLowerCase()===title.toLowerCase())ti=i});
