@@ -967,7 +967,7 @@ function cleanSteps(a){
   return a.filter(function(x){return x.length>3}).slice(0,25)}
 function guessTipo(nm,ings){var all=(nm+" "+ings.join(" ")).toLowerCase().replace(/pasta (sfoglia|brisée|brisee|frolla|fresca all.uovo|di mandorle|per pizza)|pasta d.acciughe|sfoglie? (di|per) pasta/g,"");
   if(/risott|\briso\b|\brice\b|carnaroli|arborio/.test(nm.toLowerCase()))return"riso";
-  if(/pasta|cannellon|tortell|vermicell|bavett|ditalin|pipe rigate|farfall|fregola|strozzapret|scialatiell|casarecc|cavatell|calamarata|tortiglion|sedanini|conchigli|spaghett|penne|rigaton|noodle|tagliatell|fusill|orecchiett|lasagn|maccheron|bucatin|linguin|paccheri|mezze maniche|carbonara|amatrician|gricia|cacio e pepe|gnocch|ravioli|tortellin|trofie|pappardell|fettuccin/.test(all))return"pasta";
+  if(/\b(?:pasta|cannellon|tortell|vermicell|bavett|ditalin|pipe rigate|farfall|fregola|strozzapret|scialatiell|casarecc|cavatell|calamarata|tortiglion|sedanini|conchigli|spaghett|penne|rigaton|noodle|tagliatell|fusill|orecchiett|lasagn|maccheron|bucatin|linguin|paccheri|mezze maniche|carbonara|amatrician|gricia|cacio e pepe|gnocch|ravioli|tortellin|trofie|pappardell|fettuccin)/.test(all))return"pasta";
   if(/zuppa|minestr|vellutata|crema di|passato|soup|stew|brodo/.test(nm.toLowerCase()))return"zuppa";
   if(/frittat|omelet|uova strapazzate|\beggs?\b|uova al/.test(nm.toLowerCase()))return"uova";
   if(/\briso\b|carnaroli|arborio/.test(all))return"riso";return"altro"}
@@ -1050,6 +1050,7 @@ function parseText(txt){
     for(var j=ih+1;j<end;j++){var L=lines[j];
       if(/^calorie per porzione/i.test(L)){nutr=1;if(ingRaw.length&&/^[\d.,]+$/.test(ingRaw[ingRaw.length-1]))ingRaw.pop();continue}
       if(nutr){if(NUTR.test(L)||/^[\d.,]+$/.test(L)||/^di cui/i.test(L))continue;nutr=0}
+      if(/^ingredienti:?$/i.test(L))continue;
       if(/^dosi( per)?:?$/i.test(L)){if(/^\d+$/.test(lines[j+1]||"")&&/^(persone|porzioni)/i.test(lines[j+2]||""))j+=2;continue}
       if(/^\d+\s*k?cal\b|\bk?cal\s*\/|calorie/i.test(L)){if(/^calorie per porzione/i.test(L)&&ingRaw.length&&/^[\d.,]+$/.test(ingRaw[ingRaw.length-1]))ingRaw.pop();continue}
       if(ENDI.test(L)){end=j;break}
@@ -1080,6 +1081,9 @@ function parseText(txt){
   var byLines=false,numbered=raw.some(function(l){return/^\d+\s*[.)]\s+\S/.test(l)}),steps=[];
   if(ph>-1&&numbered||stepRaw.length>1&&(ih>12||stepRaw.every(function(l){return l.length<220}))){steps=stepRaw.slice();byLines=true}
   else steps=stepRaw.join(" ").replace(/([.!?])\s+/g,"$1\n").split("\n");
+  /* Pagina intera: i siti mettono 5-8 frasi nello stesso paragrafo. Per cucinare meglio passi da 2-3 frasi. */
+  if(ih>12&&byLines)steps=steps.reduce(function(o,x){if(x.length<=300)return o.concat([x]);var cur="";x.replace(/([.!?])\s+/g,"$1\n").split("\n").forEach(function(z){if(cur&&(cur+" "+z).length>260){o.push(cur);cur=z}else cur=cur?cur+" "+z:z});if(cur)o.push(cur);return o},[]);
+  steps=stripPhotoRefs(steps).steps;
   steps=cleanSteps(steps);var merged=[];steps.map(function(x){return x.trim()}).filter(function(x){return x&&!/^(buon appetito|buona cena|buon pranzo|enjoy|bon appetit)/i.test(x)}).forEach(function(x){if(!byLines&&merged.length&&x.length<18)merged[merged.length-1]+=" "+x;else merged.push(x)});
   var tsum=0;
   var stepsOut=merged.slice(0,25).map(function(x){
