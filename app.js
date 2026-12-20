@@ -1013,7 +1013,7 @@ function parseText(txt){
   raw.forEach(function(l){var c=cleanLine(l),ns=NSTEP.test(l);if(ns)c=l.replace(/^\d{1,2}\s*[.)]?\s+/,"");if(!c)return;var num=/^\d+\s*[.)]\s+\S/.test(l)||ns,prev=j0[j0.length-1],hd=IH.test(c)||PH.test(c);
     var join=false;
     if(prev&&!num&&!hd&&!/^https?:/i.test(c)&&!/^https?:/i.test(prev.t)&&!IH.test(prev.t)&&!PH.test(prev.t)){
-      if(/^(q\.?\s?b\.?|qb)$/i.test(c)||/^(grattugiat|tritat|sminuzzat|fus|tagliat|sbucciat|lessat)[oaie]$/i.test(c)||(/^(di|del|della|e|d')\b/i.test(c)&&!/\d/.test(c)&&c.length<30))join=true;
+      if(/^(q\.?\s?b\.?|qb)$/i.test(c)||/^(grattugiat|tritat|sminuzzat|fus|tagliat|sbucciat|lessat)[oaie]$/i.test(c)||(/^(di|del|della|e|d')\b/i.test(c)&&!/\d/.test(c)&&c.length<30&&!/^[\d.,]+$/.test(prev.t)&&!/^di cui\b/i.test(c)))join=true;
       else if(mode==="step")join=(anyNum&&prev.num)||(!/[.!?:;]$/.test(prev.t)&&/^([a-zà-ù]|\d+\s*(minut|or[ae]|gradi|°))/.test(c));
       else if(mode!=="ing")join=/^[a-zà-ù]/.test(c)&&!/[.!?:;]$/.test(prev.t)&&prev.t.length>28&&!/^\d/.test(prev.t)}
     if(IH.test(c))mode="ing";else if(PH.test(c)||ns)mode="step";
