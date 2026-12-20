@@ -24,7 +24,7 @@ const F = require('./fake-supabase.js'); const { db, handle, FAKE, pages } = F;
   const st = p => p.evaluate(() => JSON.parse(localStorage.getItem('cosasicena.v1')));
   const sync = p => p.textContent('#sync');
   const wait = ms => new Promise(r => setTimeout(r, ms));
-  const norm = s => { const o = JSON.parse(JSON.stringify(s)); delete o.updatedAt; ['custom','rmeta','cols','memories','photos'].forEach(k => delete o[k]); return JSON.stringify(o) }; // parte di casa
+  const norm = s => { const o = JSON.parse(JSON.stringify(s)); delete o.updatedAt; ['custom','rmeta','cols','memories','photos'].forEach(k => delete o[k]); return F.stable(o) }; // parte di casa (ordine delle chiavi indifferente)
   const chip = async (p, n) => { await p.click('.tabs [data-v="tu"]'); await p.click('[data-act="tusec"][data-v="gusti"]'); await p.click('[data-act="chip"][data-n="' + n + '"]') };
   const hasNo = (s, n) => s.week.prefs.yes.indexOf(n) > -1;
 
@@ -78,18 +78,27 @@ const F = require('./fake-supabase.js'); const { db, handle, FAKE, pages } = F;
   ok(hasNo(h.state, 'cipolla'), 'la modifica è salvata online dopo meno di un secondo');
   ok(hasNo(await st(B.p), 'cipolla'), 'e compare sull\'altro telefono senza ricaricare');
 
-  // 4) modifiche contemporanee: nessuna sparisce in silenzio
+  // 4) modifiche contemporanee: cose diverse si uniscono, la stessa cosa cambiata in due modi non sparisce in silenzio
+  await B.p.evaluate(() => localStorage.removeItem('cosasicena.messa-da-parte'));
   F.st.mute = true;
   await chip(A.p, 'patate'); await wait(1100);
   await chip(B.p, 'verza'); await wait(1500);
+  F.st.mute = false; await wait(300);
+  const bMix = await st(B.p), asideMix = await B.p.evaluate(() => localStorage.getItem('cosasicena.messa-da-parte'));
+  ok(hasNo(bMix, 'patate') && hasNo(bMix, 'verza') && hasNo(h.state, 'patate') && hasNo(h.state, 'verza'), 'modifiche diverse fatte insieme: si tengono tutte e due');
+  ok(!asideMix, 'e non serve mettere da parte niente');
+  const meat = async (p, v) => { await p.click('.tabs [data-v="tu"]'); await p.click('[data-act="tusec"][data-v="gusti"]'); await p.click('[data-act="meat"][data-v="' + v + '"]') };
+  F.st.mute = true;
+  await meat(A.p, 2); await wait(1100);
+  await meat(B.p, 0); await wait(1500);
   F.st.mute = false;
   const bAfter = await st(B.p), asideB2 = await B.p.evaluate(() => JSON.parse(localStorage.getItem('cosasicena.messa-da-parte')));
-  ok(hasNo(bAfter, 'patate') && hasNo(h.state, 'patate'), 'conflitto: si tiene la versione salvata per prima');
-  ok(asideB2 && hasNo(asideB2.state, 'verza'), 'conflitto: la modifica dell\'altra è messa da parte, recuperabile');
+  ok(bAfter.week.prefs.meat === 2 && h.state.week.prefs.meat === 2, 'stessa cosa cambiata in due modi: si tiene la versione salvata per prima');
+  ok(asideB2 && asideB2.state.week.prefs.meat === 0, 'conflitto: la modifica dell\'altra è messa da parte, recuperabile');
   await B.p.click('.tabs [data-v="tu"]'); await B.p.click('[data-act="tusec"][data-v="livello"]');
   await B.p.click('[data-act="aside-restore"]'); await wait(1300);
-  ok(hasNo(await st(B.p), 'verza') && hasNo(h.state, 'verza'), '"Usa questa copia" rimette la modifica e la salva online');
-  await wait(300); ok(hasNo(await st(A.p), 'verza'), 'e arriva anche ad Agnese');
+  ok((await st(B.p)).week.prefs.meat === 0 && h.state.week.prefs.meat === 0, '"Usa questa copia" rimette la modifica e la salva online');
+  await wait(300); ok((await st(A.p)).week.prefs.meat === 0, 'e arriva anche ad Agnese');
 
   // 5) senza rete
   await A.ctx.setOffline(true); await wait(100);
