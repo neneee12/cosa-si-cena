@@ -147,6 +147,13 @@ const X = '"><img class=pwn src=x>\'<b class=pwn>';
   await R.fill('form[data-auth="code"] input[name="code"]', '482 913'); await R.click('form[data-auth="code"] button');
   await R.waitForSelector('[data-auth="create"]');
   ok(F.db.users['reset@casa.it'].password === 'nuovissima9', 'codice giusto: password cambiata e si entra');
+  // Link della mail (quello che Supabase manda davvero): il sito deve chiedere la nuova password, non aprire l'app
+  await R.goto(base + '?da=mail#access_token=x&type=recovery'); await R.waitForSelector('form[data-auth="newpass"]');
+  await wait(600);
+  ok(await R.isVisible('form[data-auth="newpass"]'), 'dal link della mail resta la pagina “Nuova password” (prima spariva subito)');
+  await R.fill('form[data-auth="newpass"] input[name="password"]', 'dallink99'); await R.click('form[data-auth="newpass"] button');
+  await R.waitForFunction(() => !document.querySelector('form[data-auth="newpass"]'));
+  ok(F.db.users['reset@casa.it'].password === 'dallink99', 'dal link: password cambiata');
 
   // 11) Pagine pubbliche
   for (const pg of ['presentazione.html', 'privacy.html']) {
