@@ -995,7 +995,7 @@ var ENDI=/^(inviami|inviati|invia la|copia lista|salva nella lista|vai alla list
 var QONLY=/^(?:(?:\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+)?|\d+\s*\/\s*\d+|[½¼¾])\s*(?:kg|g|gr|grammi|ml|cl|l|lt|litri?|cucchiai[oi]?|cucchiaini?|spicchi[o]?|mazzett[oi]|bustin[ae]|pizzico|foglie|rametti|fett[ae]|bicchier[ei]|tazz[ae]|noce)?|q\.?\s?b\.?(?:\s+.*)?)\s*$/i;
 var ING_HDR=/^(per (?:la|il|lo|i|le|gli|l')\s?\S*|per (?:farcire|condire|guarnire|decorare|servire|completare|ungere)|inoltre|guarnizione|ingredienti (?:per|:)|per )\s*:?\s*$|^per (?:la|il|lo|i|le|gli|l'|farcire|condire|guarnire|decorare)\s?[^\d]{0,30}:?$/i;
 var NUTR=/^(calorie per porzione|energia|kcal|carboidrati|proteine|grassi|saturi|fibre|sodio|zuccheri|di cui zuccheri|g|mg|dati forniti da|attenzione\. i valori.*)$/i;
-var ING_QUAL=/^(già|tritat|grattugiat|sminuzzat|lessat|sgocciolat|a pezzi|a cubetti|a fette|per\s|circa|facoltativ|opzional|sbucciat|tagliat)/i;
+var ING_QUAL=/^(o\s|oppure|ed\s|già|tritat|grattugiat|sminuzzat|lessat|sgocciolat|a pezzi|a cubetti|a fette|per\s|circa|facoltativ|opzional|sbucciat|tagliat)/i;
 /* Sui siti il nome e la quantità stanno su righe diverse ("500 g" / "macinato misto", oppure "SPAGHETTI" / "200 g"): si rimettono insieme. */
 function pairIngs(a){var out=[],pq=null,pn=null;
   a.forEach(function(L){
@@ -1049,7 +1049,7 @@ function parseText(txt){
     var nutr=0;
     for(var j=ih+1;j<end;j++){var L=lines[j];
       if(/^calorie per porzione/i.test(L)){nutr=1;if(ingRaw.length&&/^[\d.,]+$/.test(ingRaw[ingRaw.length-1]))ingRaw.pop();continue}
-      if(nutr){if(/^attenzione\. i valori/i.test(L)||(/^(g|mg|kcal)$/i.test(L)&&0))nutr=0;if(nutr||/^attenzione/i.test(L))continue}
+      if(nutr){if(NUTR.test(L)||/^[\d.,]+$/.test(L)||/^di cui/i.test(L))continue;nutr=0}
       if(/^dosi( per)?:?$/i.test(L)){if(/^\d+$/.test(lines[j+1]||"")&&/^(persone|porzioni)/i.test(lines[j+2]||""))j+=2;continue}
       if(/^\d+\s*k?cal\b|\bk?cal\s*\/|calorie/i.test(L)){if(/^calorie per porzione/i.test(L)&&ingRaw.length&&/^[\d.,]+$/.test(ingRaw[ingRaw.length-1]))ingRaw.pop();continue}
       if(ENDI.test(L)){end=j;break}
@@ -1078,7 +1078,7 @@ function parseText(txt){
   var ings=mergeIngs(ingRaw.map(function(l){return ingFromLine(l,scale)}).filter(Boolean)).slice(0,40);
   if(convUsed)notes.push("Ho convertito le misure inglesi (cup, oz, tbsp...): controllale.");
   var byLines=false,numbered=raw.some(function(l){return/^\d+\s*[.)]\s+\S/.test(l)}),steps=[];
-  if(ph>-1&&numbered||stepRaw.length>1&&stepRaw.every(function(l){return l.length<220})){steps=stepRaw.slice();byLines=true}
+  if(ph>-1&&numbered||stepRaw.length>1&&(ih>12||stepRaw.every(function(l){return l.length<220}))){steps=stepRaw.slice();byLines=true}
   else steps=stepRaw.join(" ").replace(/([.!?])\s+/g,"$1\n").split("\n");
   steps=cleanSteps(steps);var merged=[];steps.map(function(x){return x.trim()}).filter(function(x){return x&&!/^(buon appetito|buona cena|buon pranzo|enjoy|bon appetit)/i.test(x)}).forEach(function(x){if(!byLines&&merged.length&&x.length<18)merged[merged.length-1]+=" "+x;else merged.push(x)});
   var tsum=0;
