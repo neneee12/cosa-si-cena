@@ -896,6 +896,7 @@ if(window.MutationObserver)setTimeout(function(){var o=document.getElementById("
 /*PARSER-START*/
 var UNITS={kg:"kg",g:"g",gr:"g",grammi:"g",grammo:"g",ml:"ml",cl:"cl",l:"l",lt:"l",litro:"l",litri:"l",cucchiaio:"cucch.",cucchiai:"cucch.",cucchiaino:"cucch.",cucchiaini:"cucch.",spicchio:"spicchi",spicchi:"spicchi",mazzetto:"mazzetto",mazzetti:"mazzetto",barattolo:"bar.",barattoli:"bar.",lattina:"bar.",lattine:"bar."};
 var convUsed=false;
+var COUNTW=/^(foglie|foglia|rametti|rametto|ciuffi|ciuffo|fette|fetta|filetti|filetto|bicchiere|bicchieri|bustina|bustine|pizzico|tazze|tazza|costa|coste|rotolo|rotoli|noce|noci di)\b/i;
 Object.assign(UNITS,{gram:"g",grams:"g",kilogram:"kg",kilograms:"kg",liter:"l",litre:"l",liters:"l",litres:"l",clove:"spicchi",cloves:"spicchi",can:"bar.",cans:"bar.",tin:"bar.",tins:"bar.",jar:"bar.",jars:"bar.",bunch:"mazzetto",bunches:"mazzetto"});
 var CONV={tbsp:["cucch.",1],tbs:["cucch.",1],tablespoon:["cucch.",1],tablespoons:["cucch.",1],tsp:["cucch.",1/3],teaspoon:["cucch.",1/3],teaspoons:["cucch.",1/3],cup:["ml",240],cups:["ml",240],oz:["g",28],ounce:["g",28],ounces:["g",28],lb:["g",454],lbs:["g",454],pound:["g",454],pounds:["g",454]};
 var TR=[[/\bcoconut milk\b/g,"latte di cocco"],[/\bchicken breasts?\b/g,"petto di pollo"],[/\bchicken\b/g,"pollo"],[/\bbell peppers?\b/g,"peperone"],[/\bchick ?peas?\b/g,"ceci"],[/\blentils?\b/g,"lenticchie"],[/\bbeans\b/g,"fagioli"],[/\beggs?\b/g,"uova"],[/\bonions?\b/g,"cipolla"],[/\btomato(?:es)?\b/g,"pomodori"],[/\bpotato(?:es)?\b/g,"patate"],[/\bcarrots?\b/g,"carote"],[/\bzucchini\b|\bcourgettes?\b/g,"zucchine"],[/\begg ?plants?\b|\baubergines?\b/g,"melanzane"],[/\bmushrooms?\b/g,"funghi"],[/\bspinach\b/g,"spinaci"],[/\bcauliflower\b/g,"cavolfiore"],[/\bpumpkin\b|\bsquash\b/g,"zucca"],[/\blemons?\b/g,"limone"],[/\bbasil\b/g,"basilico"],[/\bparsley\b/g,"prezzemolo"],[/\bflour\b/g,"farina"],[/\bbutter\b/g,"burro"],[/\bmilk\b/g,"latte"],[/\bparmesan\b/g,"parmigiano"],[/\bcheese\b/g,"formaggio"],[/\bcream\b/g,"panna"],[/\brice\b/g,"riso"],[/\bbread\b/g,"pane"],[/\btuna\b/g,"tonno"],[/\bsalmon\b/g,"salmone"],[/\bcod\b/g,"merluzzo"],[/\bshrimps?\b|\bprawns\b/g,"gamberi"],[/\bbacon\b/g,"pancetta"],[/\bsausages?\b/g,"salsiccia"],[/\bham\b/g,"prosciutto"],[/\bbeef\b/g,"manzo"],[/\bpork\b/g,"maiale"],[/\bhoney\b/g,"miele"],[/\bsoy sauce\b/g,"salsa di soia"],[/\bcoconut milk\b/g,"latte di cocco"],[/\b(?:vegetable )?(?:stock|broth)\b/g,"brodo vegetale"],[/\bapples?\b/g,"mela"],[/\bfennel\b/g,"finocchio"],[/\bpeas\b/g,"piselli"],[/\bwalnuts\b/g,"noci"]];
@@ -913,17 +914,28 @@ function ingFromLine(l,scale){
   if(m){q=parseFloat(m[1].replace(",","."));var uu=(m[2]||"").toLowerCase().replace(/\.$/,"");
     if(uu&&CONV[uu]){u=CONV[uu][0];q=q*CONV[uu][1];n=m[3];convUsed=true}else if(uu&&UNITS[uu]){u=UNITS[uu];n=m[3]}else{n=(m[2]?m[2]+" ":"")+m[3]}}
   else{
-    var m2=/^(.+?)\s*[:\-–,]?\s*(\d+(?:[.,]\d+)?)\s*(kg|g|gr|grammi|ml|cl|l|lt|litri?|cucchia[io]n?[oi]|spicchi?o?|mazzett[oi])?$/i.exec(l);
-    if(m2&&!/^\d/.test(l)){n=m2[1];q=parseFloat(m2[2].replace(",","."));var u2=(m2[3]||"").toLowerCase();u=u2?UNITS[u2]:""}
+    var m2=/^(.+?)\s*[:\-–,]?\s*(\d+(?:[.,]\d+)?)\s*(kg|g|gr|grammi|ml|cl|l|lt|litri?|cucchia[io]n?[oi]|spicchi?o?|mazzett[oi])?(?:\s+(.+))?$/i.exec(l);
+    /* Dopo la misura può esserci una coda: "noci 100 g tritate", "600 ml circa", "basilico 3 foglie". Se la coda ha altri numeri non è questo il formato. */
+    if(m2&&m2[4]&&/\d/.test(m2[4]))m2=/^(.+?)\s*[:\-–,]?\s*(\d+(?:[.,]\d+)?)\s*(kg|g|gr|grammi|ml|cl|l|lt|litri?|cucchia[io]n?[oi]|spicchi?o?|mazzett[oi])?$/i.exec(l);
+    if(m2&&!/^\d/.test(l)){n=m2[1];q=parseFloat(m2[2].replace(",","."));var u2=(m2[3]||"").toLowerCase();u=u2?UNITS[u2]:"";
+      var tail=(m2[4]||"").trim().replace(/^(circa|ca\.?|c\.ca|più o meno|abbondanti?)\b\s*/i,"").trim();
+      if(tail){if(COUNTW.test(tail)&&!u){n=tail.split(/\s+/)[0]+" di "+n+(/\s/.test(tail)?" "+tail.replace(/^\S+\s*/,""):"")}else n=n+" "+tail}}
     else if(/^\d+(?:[.,]\d+)?$/.test(l))return null}
-  n=n.replace(/,.*$/,"").replace(/\s*\+.*$/,"").replace(/\b(large|medium|small|fresh|chopped|diced|sliced|minced|grated|peeled|ripe|boneless|skinless|finely|roughly|heavy)\b/ig,"").replace(/\s*\bto taste\b/ig,"").replace(/\s+/g," ").replace(/\s*\bq\.?\s?b\.?\b/ig,"").replace(/^[\s.:,;\-]+|[\s:,;\-]+$/g,"").trim();
+  n=n.replace(/^circa\s+(di\s+)?/i,"").replace(/,(?!\d).*$/,"").replace(/\s*\+.*$/,"").replace(/\b(large|medium|small|fresh|chopped|diced|sliced|minced|grated|peeled|ripe|boneless|skinless|finely|roughly|heavy)\b/ig,"").replace(/\s*\bto taste\b/ig,"").replace(/\s+/g," ").replace(/\s*\bq\.?\s?b\.?\b/ig,"").replace(/^[\s.:,;\-]+|[\s:,;\-]+$/g,"").trim();
   if(!n)return null;
   if(PANTRY.test(n)&&!(q&&/^(g|ml|l|cl)$/.test(u)))return null;
   if(u==="cl"){q*=10;u="ml"}
   if(q&&scale&&scale!==1){q=q*scale;if(!u)q=q>=.75?Math.max(1,Math.round(q)):.5}
   if(!q)return trName(n);
-  if((u==="g"||u==="ml")&&q>=10)q=Math.round(q);
+  if((u==="kg"||u==="l")&&q<1){q=q*1000;u=u==="kg"?"g":"ml"}
+  if((u==="g"||u==="ml")&&q>=10)q=q>=20&&scale&&scale!==1?Math.round(q/5)*5:Math.round(q);
   return fmtN(q)+(u?" "+u:"")+" "+trName(n)}
+/* Lo stesso ingrediente in più sezioni ("per il ripieno", "per il sugo"): una riga sola, con le quantità sommate. */
+function mergeIngs(a){var by={},out=[];
+  a.forEach(function(l){var m=/^(\d+(?:,\d+)?)(?: (g|ml|kg|l|cucch\.|spicchi|bar\.|mazzetto))? (.+)$/.exec(l),k=(m?m[3]:l).toLowerCase(),u=m&&m[2]||"",e=by[k];
+    if(!e){e={k:k,u:u,q:m?parseFloat(m[1].replace(",",".")):0,raw:l};by[k]=e;out.push(e);return}
+    if(m&&e.q&&e.u===u)e.q+=parseFloat(m[1].replace(",","."));else if(m&&!e.q){e.q=parseFloat(m[1].replace(",","."));e.u=u}});
+  return out.map(function(e){if(!e.q)return e.raw;var q=(e.u==="g"||e.u==="ml")&&e.q>=20?Math.round(e.q/5)*5:Math.round(e.q*100)/100;return fmtN(q)+(e.u?" "+e.u:"")+" "+e.k})}
 /* Titoli da blog: "Carbonara: ricetta originale cremosissima" → "Carbonara". */
 function cleanTitle(t){t=String(t||"").replace(/\s+https?:\/\/\S*/g,"").replace(/\s*[|–—-]\s*(giallozafferano|cucchiaio|blog|ricette?|fatto in casa da benedetta|misya|cookist|tavolartegusto|salepepe)\b.*$/i,"").replace(/\s+[|–—-]\s+[^|–—-]{2,40}\.(it|com|net|org|eu)$/i,"").trim();
   var m=/^(.{3,60}?)\s*[:|–—-]\s+(.*)$/.exec(t);if(m&&/ricett|originale|facile|veloce|perfett|passo|cremos|segret|trucch|infallibil|della nonna romana|tradizional/i.test(m[2]))t=m[1];
@@ -934,6 +946,13 @@ function cleanTitle(t){t=String(t||"").replace(/\s+https?:\/\/\S*/g,"").replace(
 var CHAT=/provate?la e fatemi|fatemi sapere|nei commenti|spero (di|vi|che)|seguit[ei]mi|iscriviti|link in bio|alla prossima|a casa mia|vi aspetto|lasciate? un|condividete|metti(te)? (un )?like|se vi (è piaciuta|piace)|la vera [^.]* proprio come/i;
 /* Fine ricetta: "La pasta è pronta per scaldare il cuore..." non è un passo. */
 var DONE=/^(e |ed )?(la|il|lo|i|gli|le|ecco|ed ecco|ora|adesso)\b[^.!?]*\s(è|sono) pront[oaie]\b/i;
+/* Siti come GialloZafferano e Cookist mettono nel testo il numero della foto del passaggio ("lungo 4 e privatelo", "(5)"): 1, 2, 3... in fila per tutta la ricetta. */
+var PHOTOUNIT=/^(min|minut|second|ore\b|ora\b|gradi|°|g\b|gr\b|kg|ml|cl|l\b|cm|mm|cucchia|mestol|volt|per\b|spicchi|fett|pezz|rametti|foglie|uova|uovo|tuorl|persone|porzion|giorni|ore)/i;
+function stripPhotoRefs(a){a=a.map(function(x){return String(x||"").replace(/\s*\((\d{1,2})\)/g,function(m,n){return" "})});
+  var next=1,hi=0;
+  a=a.map(function(x){return x.replace(/(\s)(\d{1,2})(?=\s*(?:[.,;:!?)]|\s|$))/g,function(m,sp,n,off,all){var rest=all.slice(off+m.length).trim();
+    if(Number(n)===next&&!PHOTOUNIT.test(rest)&&!/^[\/\-–]\s*\d/.test(rest)&&!/(?:^|\s)(?:da|tra|fra|di|circa|ogni|per|a|ca\.?|dopo|entro|ancora|altri|altre|altro|un|uno|una|x|e|o|-|–)$/i.test(all.slice(0,off))){next++;hi=Number(n);return" "}return m})});
+  return{steps:a.map(function(x){return x.replace(/\s{2,}/g," ").replace(/\s+([.,;:!?])/g,"$1").trim()}),refs:hi}}
 function cleanSteps(a){
   a=a.reduce(function(o,x){x=String(x||"");if(/\D[.!]\s*\d{1,2}\.\s*\S/.test(x)&&/^\s*1\.\s/.test(x))return o.concat(x.split(/\s*(?:^|(?<=[.!]))\s*\d{1,2}\.\s+/));return o.concat([x])},[]);
   a=a.map(function(x){return String(x||"").replace(/(\S)(\s+\d{1,2})+\s+(?=[.,;:])/g,"$1").replace(/(\s\d{1,2}){1,3}(?=\s+e\s+(poi|quindi|infine)\b)/g,"").replace(/\s+([.,;:])/g,"$1").replace(/^\s*\d{1,2}\.\s+/,"")}).map(function(x){return x.replace(/([.!?])\s+/g,"$1\n").split("\n").filter(function(z){return!CHAT.test(z)}).join(" ").trim()}).filter(function(x){return x.length>3});
@@ -944,17 +963,19 @@ function cleanSteps(a){
   if(end>-1&&end<a.length-1)a=a.slice(0,end+1);
   a=a.map(function(x){return x.replace(/([.!?])\s+/g,"$1\n").split("\n").filter(function(z){return!DONE.test(z.trim())}).join(" ").trim()});
   return a.filter(function(x){return x.length>3}).slice(0,25)}
-function guessTipo(nm,ings){var all=(nm+" "+ings.join(" ")).toLowerCase();
+function guessTipo(nm,ings){var all=(nm+" "+ings.join(" ")).toLowerCase().replace(/pasta (sfoglia|brisée|brisee|frolla|fresca all.uovo|di mandorle|per pizza)|pasta d.acciughe|sfoglie? (di|per) pasta/g,"");
   if(/risott|\briso\b|\brice\b|carnaroli|arborio/.test(nm.toLowerCase()))return"riso";
-  if(/pasta|spaghett|penne|rigaton|noodle|tagliatell|fusill|orecchiett|lasagn|maccheron|bucatin|linguin|paccheri|mezze maniche|carbonara|amatrician|gricia|cacio e pepe|gnocch|ravioli|tortellin|trofie|pappardell|fettuccin/.test(all))return"pasta";
+  if(/pasta|vermicell|bavett|ditalin|pipe rigate|farfall|fregola|strozzapret|scialatiell|casarecc|cavatell|calamarata|tortiglion|sedanini|conchigli|spaghett|penne|rigaton|noodle|tagliatell|fusill|orecchiett|lasagn|maccheron|bucatin|linguin|paccheri|mezze maniche|carbonara|amatrician|gricia|cacio e pepe|gnocch|ravioli|tortellin|trofie|pappardell|fettuccin/.test(all))return"pasta";
   if(/zuppa|minestr|vellutata|crema di|passato|soup|stew|brodo/.test(nm.toLowerCase()))return"zuppa";
   if(/frittat|omelet|uova strapazzate|\beggs?\b|uova al/.test(nm.toLowerCase()))return"uova";
   if(/\briso\b|carnaroli|arborio/.test(all))return"riso";return"altro"}
 /* Dal servizio che legge i siti arrivano già nome, ingredienti e passi: si usano così, senza indovinare. */
 function fromStructured(d){convUsed=false;var notes=[],y=/(\d+)/.exec(d.yield||""),N=y?Number(y[1]):0,scale=1;
   if(N>0&&N!==2&&N<=12){scale=2/N;notes.push("Ho adattato le quantità da "+N+" a 2 persone.")}
-  var ings=(d.ingredients||[]).map(function(l){return ingFromLine(cleanLine(String(l)),scale)}).filter(Boolean).slice(0,40);
-  var st=cleanSteps(d.steps||[]),tsum=0;
+  var ings=mergeIngs((d.ingredients||[]).map(function(l){return ingFromLine(cleanLine(String(l)),scale)}).filter(Boolean)).slice(0,40);
+  var sp=stripPhotoRefs(d.steps||[]),rawSt=sp.steps.reduce(function(o,x){if(o.length&&/^[a-zà-ù]/.test(x)&&!/[.!?]["”]?$/.test(o[o.length-1]))o[o.length-1]+=" "+x;else o.push(x);return o},[]);
+  var st=cleanSteps(rawSt),tsum=0;
+  if(sp.refs>st.length+1&&st.length<sp.refs*0.8)notes.push("Il sito numera "+sp.refs+" foto ma ho trovato solo "+st.length+" passi: controlla che non ne manchi qualcuno.");
   var stepsOut=st.map(function(x){var m=/(\d+)\s*(?:[-–]\s*\d+\s*)?(minuti|minuto|minutes?|mins?\b|')/i.exec(x),mm=m?Number(m[1]):0;if(mm>0&&mm<=180){tsum+=mm;return x+" | "+mm}return x});
   var nm=cleanTitle(d.name||""),lc=(nm+" "+ings.join(" ")).toLowerCase().replace(/brodo di carne|dado di carne/g,"brodo"),minuti=d.minutes>0?Math.max(5,Math.min(180,d.minutes)):Math.max(5,Math.min(180,tsum>0?tsum+10:30));
   if(!(d.minutes>0))notes.push("Il tempo totale è una stima.");if(convUsed)notes.push("Ho convertito le misure inglesi: controllale.");
@@ -1013,7 +1034,7 @@ function parseText(txt){
     if(!ingRaw.length){var rx=/(\d+(?:[.,]\d+)?)\s*(kg|g|gr|ml|l|cucchiai|cucchiaio|cucchiaini|cucchiaino)?\s+(?:di\s+|d')?([a-z\u00e0-\u00f9]{3,})/gi,mm2;
       while((mm2=rx.exec(all))){if(/^(minut|min$|ore$|ora$|second|person|porzion|grad)/i.test(mm2[3]))continue;ingRaw.push(mm2[1]+(mm2[2]?" "+mm2[2]:"")+" "+mm2[3])}}
   }
-  var ings=ingRaw.map(function(l){return ingFromLine(l,scale)}).filter(Boolean).slice(0,40);
+  var ings=mergeIngs(ingRaw.map(function(l){return ingFromLine(l,scale)}).filter(Boolean)).slice(0,40);
   if(convUsed)notes.push("Ho convertito le misure inglesi (cup, oz, tbsp...): controllale.");
   var byLines=false,numbered=raw.some(function(l){return/^\d+\s*[.)]\s+\S/.test(l)}),steps=[];
   if(ph>-1&&numbered||stepRaw.length>1&&stepRaw.every(function(l){return l.length<220})){steps=stepRaw.slice();byLines=true}
