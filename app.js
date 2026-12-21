@@ -1036,7 +1036,7 @@ function impBox(){var nat=nativeOcr();
     seg("imptab",[["link","Da un sito"],["foto","Da una foto"],["testo","Da un testo"]],"link").replace('class="seg"','class="seg wide"')+
     '<div class="imp-p stack" data-p="link"><p class="hint" style="margin:0">Incolla il link di una ricetta (GialloZafferano, un blog, il Cucchiaio...) o di un video di YouTube: leggo nome, ingredienti e passi.</p><div class="row"><input type="url" id="implink" inputmode="url" autocapitalize="off" placeholder="https://..." style="flex:1;min-width:0"><button type="button" class="btn p" data-act="implink">Leggi</button></div></div>'+
     '<div class="imp-p stack" data-p="foto"><p class="hint" style="margin:0">'+(nat?"Un libro, uno screenshot o il quaderno scritto a mano: legge l\'iPhone, gratis e in un attimo.":"Un libro, una rivista, uno screenshot: leggo il testo stampato, sul telefono e gratis.")+' Se la ricetta sta su più pagine, scegli tutte le foto insieme.</p><label class="btn p" style="cursor:pointer">Scegli o scatta le foto<input type="file" id="impocr" accept="image/*" multiple style="display:none"></label>'+(nat?"":'<button type="button" class="btn" data-act="scanhint">'+(ANDR?"Scritta a mano? Leggila con Google Lens":"Scritta a mano? Scansiona con l\'iPhone")+'</button>')+'</div>'+
-    '<div class="imp-p stack" data-p="testo"><p class="hint" style="margin:0">Da Instagram o da un messaggio: copia la didascalia o il testo e incollalo qui. Riconosco da solo ingredienti e passi.</p><textarea id="imp" rows="5" placeholder="Incolla qui il testo della ricetta"></textarea><div class="row"><button type="button" class="btn p" data-act="importfree">Compila</button></div>'+(SAMPLE?'<details><summary class="small muted" style="cursor:pointer;min-height:36px">Testo disordinato o solo uno screenshot?</summary><div class="stack" style="margin-top:8px"><p class="hint" style="margin:0">Claude legge meglio i testi confusi e le immagini, ma usa il tuo utilizzo di Claude.</p>'+(SAMPLE_IMG?'<label class="f">Screenshot (facoltativo)<input type="file" id="impf" accept="'+esc(SAMPLE_IMG)+'"></label>':"")+'<div class="row"><button type="button" class="btn" data-act="import">Compila con Claude</button></div></div></details>':"")+'</div>'+
+    '<div class="imp-p stack" data-p="testo"><p class="hint" style="margin:0">Da un messaggio o da un sito: copia il testo e incollalo qui. Dall’app di Instagram la didascalia non si copia: fai uno screenshot e aprilo in “Da una foto”. Riconosco da solo ingredienti e passi.</p><textarea id="imp" rows="5" placeholder="Incolla qui il testo della ricetta"></textarea><div class="row"><button type="button" class="btn p" data-act="importfree">Compila</button></div>'+(SAMPLE?'<details><summary class="small muted" style="cursor:pointer;min-height:36px">Testo disordinato o solo uno screenshot?</summary><div class="stack" style="margin-top:8px"><p class="hint" style="margin:0">Claude legge meglio i testi confusi e le immagini, ma usa il tuo utilizzo di Claude.</p>'+(SAMPLE_IMG?'<label class="f">Screenshot (facoltativo)<input type="file" id="impf" accept="'+esc(SAMPLE_IMG)+'"></label>':"")+'<div class="row"><button type="button" class="btn" data-act="import">Compila con Claude</button></div></div></details>':"")+'</div>'+
     '<p id="impst" class="impst" role="status"></p><div id="impok" class="impok"></div></div>'}
 var impExtra="";
 function impTab(t){var c=$("#impc");if(!c)return;c.classList.remove("done");c.dataset.tab=t;c.querySelectorAll('[data-act="imptab"]').forEach(function(b){b.setAttribute("aria-pressed",String(b.dataset.v===t))})}
@@ -1185,7 +1185,21 @@ function joinPages(pages){
       var same=0,len=0;for(var i=0;i<k;i++)if(A[A.length-a-k+i]===B[b+i]&&B[b+i]){same++;len+=B[b+i].length}
       if(same>=k*.8&&same>=2&&len>=25){bk=k;ba=a;bb=b;break}}
     return bk?out.slice(0,out.length-ba).concat(x.L.slice(bb+bk)):out.concat(x.L)},[]).join("\n")}
+/* Didascalie di Instagram e TikTok: via hashtag, faccine e inviti ("salva la ricetta", "il procedimento è sul blog"), che finivano tra ingredienti e passi. */
+var EMO=/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}\u{20E3}]/gu,
+  INVITO=/^(prova(la|lo|le|li|tela|telo|tele|teli)\b|salva\b|segui(mi|ci|teci)\b|condividi(la|lo)?\b|tagga\b|manda(la|lo)\b|comment[ai]\b|lascia(mi|ci)? un|scriv(i|imi|ici)\b.*(commenti|direct|dm\b)|vuoi la ricetta|perfett[oiae] (per|da)\b)|(procedimento|ricetta|preparazione)\b.*\b(blog|link in bio|nei commenti|sul (mio |nostro )?sito)\b/i;
+function cleanCaption(txt){
+  if(!/(^|\s)#[^\s#\d]\S/.test(txt)&&(txt.match(EMO)||[]).length<2)return txt;
+  var caps="",L=String(txt).split(/\r?\n/).map(function(l){
+    if(/^\s*#[^\s#]/.test(l))return"";
+    return l.replace(/(^|\s)#[^\s#]+/g,"$1").replace(EMO," ").replace(/\s+/g," ").trim()}).filter(function(l){return l&&!INVITO.test(l)});
+  /* "Una teglia di ZITI AL FORNO così...": il nome del piatto è la parte in maiuscolo. */
+  for(var i=0;i<L.length&&!IH.test(cleanLine(L[i]));i++){var m=/[A-ZÀ-Ý]{3,}(?:['’\s]+[A-ZÀ-Ý]+)+/.exec(L[i]);if(m&&!/RICETTA|INGREDIENT|VIDEO|NOVIT|ATTENZIONE/.test(m[0])){caps=m[0];break}}
+  if(caps&&caps!==L[0])L.unshift(caps);
+  else if(L[0]){var o=/^(?:oggi|stasera)?\s*(?:prepariamo|cuciniamo|facciamo)\s+(?:insieme\s+)?(?:(?:il|la|lo|i|gli|le|un|uno|una|dei|delle|degli|del|della)\s+|l['’]|un['’])?([^:.!?,]{4,70})/i.exec(L[0]);if(o)L.unshift(o[1].charAt(0).toUpperCase()+o[1].slice(1))}
+  return L.join("\n")}
 function parseText(txt){
+  txt=cleanCaption(txt);
   convUsed=false;halfUsed=false;var notes=[],raw=txt.split(/\r?\n/).map(function(l){return l.trim()}).filter(function(l){return l&&!/^[#@.·\s]+$/.test(l)});
   raw=raw.map(function(l){return/^#\s?\S/.test(l)?"tag:":l}).filter(function(l){return!/^@/.test(l)&&!/^(seguimi|salva|condividi|metti like|link in bio|tagga|follow me|save this|share this)/i.test(l)});
   /* Nelle foto il pallino dell'elenco diventa una "e" o una "o", e una macchia finisce davanti alle intestazioni. */
@@ -1280,7 +1294,10 @@ function parseText(txt){
     if(ph>-1){stepRaw=lines.slice(ph+1);var rem2=lines[ph].replace(PH,"").replace(/^[\s:.\-]+/,"");if(rem2&&!/^(della|del|con|per)\b[^.!?]{0,35}$/i.test(rem2))stepRaw.unshift(rem2)}
     if(!stepRaw.length&&ingRaw.length<3){stepRaw=all.replace(/([.!?])\s+/g,"$1\n").split("\n").map(function(x){return x.trim()}).filter(Boolean).slice(1)}
     if(!ingRaw.length){var rx=/(\d+(?:[.,]\d+)?)\s*(kg|g|gr|ml|l|cucchiai|cucchiaio|cucchiaini|cucchiaino)?\s+(?:di\s+|d')?([a-z\u00e0-\u00f9]{3,})/gi,mm2;
-      while((mm2=rx.exec(all))){if(/^(minut|min$|ore$|ora$|second|person|porzion|grad)/i.test(mm2[3]))continue;ingRaw.push(mm2[1]+(mm2[2]?" "+mm2[2]:"")+" "+mm2[3])}}
+      /* "un rotolo di pasta sfoglia", "un cucchiaino di marmellata" */
+      var rx2=/\b(?:un|uno|una)\s+(rotolo|cucchiaio|cucchiaino|bicchiere|bustina|spicchio|pizzico|panetto|vasetto)\s+(?:di\s+|d['’])((?:pasta\s+)?[a-zà-ù]{3,})/gi;
+      while((mm2=rx2.exec(all)))ingRaw.push("1 "+mm2[1]+" "+mm2[2]);
+      while((mm2=rx.exec(all))){if(/\bin\s+$/i.test(all.slice(0,mm2.index))||/^(minut|min$|ore$|ora$|second|person|porzion|grad)/i.test(mm2[3]))continue;ingRaw.push(mm2[1]+(mm2[2]?" "+mm2[2]:"")+" "+mm2[3])}}
   }
   var ings=mergeIngs(ingRaw.map(function(l){return ingFromLine(l,scale)}).filter(Boolean)).slice(0,40);
   if(halfUsed)notes.push("Una quantità si leggeva male e ho scritto mezza dose (½): controllala.");
@@ -1325,7 +1342,7 @@ function fromVideo(d){
     l=l.replace(/https?:\/\/\S+/g," ").replace(/(^|\s)#[^\s#]+/g," ").replace(/^\s*\(?\d{1,2}:\d{2}(?::\d{2})?\)?.*$/,"");
     /* "I N G R E D I E N T I" */
     l=l.replace(/(?:^|\s)((?:[A-ZÀ-Ý]\s){4,}[A-ZÀ-Ý])(?=\s|:|$)/g,function(m,w){return" "+w.replace(/\s/g,"")});
-    return l.replace(/^[^\wÀ-ÿ½¼¾\-–•*#(]+/,"").replace(/\s+/g," ").trim()}).filter(function(l){return l&&!/iscriv(i|e)(ti|tevi)|campanell|\bseguimi\b|\bseguici\b|instagram|facebook|tiktok|newsletter|mi piace|per altri video|video in collaborazione|collaborazion[ie] ?:|subscribe/i.test(l)});
+    return l.replace(/^[^\wÀ-ÿ½¼¾\-–•*#(]+/,"").replace(/\s+/g," ").trim()}).filter(function(l){return l&&!/iscriv(i|e)(ti|tevi)|campanell|\bseguimi\b|\bseguici\b|instagram|facebook|tiktok|newsletter|mi piace|per altri video|video in collaborazione|collaborazion[ie] ?:|subscribe/i.test(l)&&!INVITO.test(l)});
   /* "Ingredienti" può comparire due volte (una è il link al sito): vale quella seguita da più quantità. */
   var i0=-1,top=-1;L.forEach(function(l,i){if(!IH.test(cleanLine(l)))return;var c=0;for(var j=i+1;j<L.length&&j<i+25&&!IH.test(cleanLine(L[j]));j++)if(ING_Q.test(L[j]))c++;if(c>top){top=c;i0=i}});
   if(i0>-1){L=L.slice(i0);
@@ -1716,7 +1733,7 @@ function routeFromLink(){var h="",q="";try{h=location.hash.slice(1);q=location.s
   renderMain();
   if(go==="importa"){ov={type:"edit",id:null,err:""};renderOv();var url=/https?:\/\/[^\s"'<>]+/i.exec(val);
     setTimeout(function(){if(url&&!/instagram\.com|tiktok\.com|facebook\.com/i.test(url[0])&&online()){var il=$("#implink");if(il)il.value=url[0];importLink(url[0])}
-      else{var tx=$("#imp"),rest=url?val.replace(url[0],""):val;if(tx){if(rest.replace(/\s/g,"").length>40){tx.value=val;runFree()}else{var il2=$("#implink");if(il2&&url)il2.value=url[0];impTab("testo");var st=$("#impst");if(st)st.textContent=url&&!online()?"Per leggere i siti entra con il tuo account (scheda Tu).":"Da Instagram arriva solo il link: apri il post, copia la didascalia e incollala qui sotto."}}}},60)}
+      else{var tx=$("#imp"),rest=url?val.replace(url[0],""):val;if(tx){if(rest.replace(/\s/g,"").length>40){tx.value=val;runFree()}else{var il2=$("#implink");if(il2&&url)il2.value=url[0];impTab(url&&!online()?"testo":"foto");var st=$("#impst");if(st)st.textContent=url&&!online()?"Per leggere i siti entra con il tuo account (scheda Tu).":"Da Instagram e TikTok arriva solo il link: apri il post, fai uno screenshot della didascalia (anche più di uno, se è lunga) e aprilo qui."}}}},60)}
   else if(go==="aggiungi"&&val){var ad=addShop(val);renderMain();toast(ad.length?"In lista: "+ad.join(", "):"Era già tutto in lista.")}
   else if(go==="frigo"&&val){var af=addFridge(val);shopSec="frigo";renderMain();toast(af.length?"Nel frigo: "+af.join(", "):"Era già tutto nel frigo.")}
   else if(go==="aggiungi"){ov={type:"quick",sec:"spesa"};renderOv();setTimeout(function(){var i=$("#qsn");if(i)i.focus()},80)}
