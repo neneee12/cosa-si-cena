@@ -8,8 +8,10 @@ const types = { '.html':'text/html', '.js':'text/javascript', '.css':'text/css',
 const srv = http.createServer((q, r) => { const p = path.join(root, decodeURIComponent(q.url.split('?')[0]));
   fs.readFile(p, (e, d) => { if (e) { r.writeHead(404); r.end(); return } r.writeHead(200, {'content-type': types[path.extname(p)]||'application/octet-stream'}); r.end(d) }) });
 const URL1 = 'https://www.giallozafferano.it/ricette/Pasta-e-patate.html';
+const CV = require('./casi-video.js'), V = { JfBegWaOGRE: CV.tazza, vuotaVIDEO0: CV.vuota, soloINGRED0: CV.soloIng };
 F.st.fn = (name, body) => name === 'leggi-ricetta' && body.url === URL1
   ? { ok: true, kind: 'recipe', url: URL1, name: 'Pasta e patate', ingredients: ['Pasta mista 320 g', 'Patate 600 g', 'Provola 150 g', 'Sale fino q.b.'], steps: ['Sbucciate le patate e tagliatele a cubetti.', 'Cuocete la pasta nel brodo per 12 minuti, mescolando.'], minutes: 70, yield: '4' }
+  : name === 'leggi-ricetta' && /youtu/.test(body.url) ? { ok: true, kind: 'video', url: 'https://www.youtube.com/watch?v=' + body.url.slice(-11), ...V[body.url.slice(-11)] }
   : { error: 'Il sito ha risposto 404' };
 // Disegna un'immagine con del testo (e un codice EAN-13) come una foto.
 const draw = ({ lines, ean }) => {
@@ -67,6 +69,19 @@ const draw = ({ lines, ean }) => {
   await p.click('[data-act="newrecipe"]'); await p.fill('#implink', 'https://esempio.it/niente'); await p.click('[data-act="implink"]');
   await p.waitForFunction(() => /404/.test(document.querySelector('#impst').textContent));
   ok(/incollarlo/.test(await p.textContent('#impst')), 'link che non funziona: lo dice e suggerisce di incollare il testo');
+
+  // 1b) ricetta da un video di YouTube
+  const yt = async u => { await p.click('.sheet [data-act="closeov"]'); await p.click('[data-act="newrecipe"]'); await p.fill('#implink', u); await p.click('[data-act="implink"]') };
+  const form = () => p.evaluate(() => { const f = document.querySelector('form[data-form="recipe"]'); return { n: f.n.value, i: f.i.value, s: f.s.value } });
+  await yt('https://youtu.be/soloINGRED0'); await p.waitForFunction(() => document.querySelector('#impc').classList.contains('done'));
+  ok(/solo gli ingredienti/.test(await p.textContent('#impok')) && !(await form()).s, 'video con i soli ingredienti: lo dice');
+  await yt('https://youtu.be/vuotaVIDEO0'); await p.waitForFunction(() => /non c'è/.test(document.querySelector('#impst').textContent));
+  ok((await form()).n === 'Crepes con solo due ingredienti' && !(await form()).i, 'video senza ricetta nella descrizione: mette il nome e non inventa');
+  await yt('https://youtu.be/JfBegWaOGRE'); await p.waitForFunction(() => document.querySelector('#impc').classList.contains('done'));
+  const FV = await form(); ok(/descrizione del video/.test(await p.textContent('#impok')) && /farina/.test(FV.i) && FV.s.split('\n').length === 3, 'video con la ricetta: modulo compilato');
+  await p.click('form[data-form="recipe"] button[type="submit"]'); await wait(300);
+  ok(await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('cosasicena.v1')), r = s.custom[s.custom.length - 1]; return s.rmeta[r.id].fo === 'https://www.youtube.com/watch?v=JfBegWaOGRE' }), 'il link del video resta come fonte');
+  await p.click('[data-act="newrecipe"]');
 
   // 2) ricetta da foto
   const t0 = Date.now();
