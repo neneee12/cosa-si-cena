@@ -41,6 +41,8 @@ const righe = (t, alto) => t.split('\n').map((x, i) => alto ? { text: x, x: .1 +
   ok(!r.fatto && /si legge male/.test(r.st) && !/scritta a mano|usa l'iPhone/.test(r.st) && r.box.length > 20, 'testo senza senso: lo dice e lascia quello che ha letto');
   r = await prova(['MUTO', 'MUTO', 'MUTO'], 3);
   ok(/non risponde/.test(r.st) && r.chiamate === 1, 'il lettore non risponde: dopo 25 secondi si ferma e lo dice, senza riprovare con le altre foto');
+  r = await prova([{ text: BRUTTO, confidence: 30 }, 'MUTO', 'MUTO'], 2);
+  ok(/non risponde/.test(r.st) && r.chiamate === 2, 'si blocca mentre gira la foto: si ferma e lo dice');
   r = await prova([], 1, [{ name: 'x.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('non una foto') }]);
   ok(/Non riesco ad aprire questa foto/.test(r.st), 'file che non si apre: messaggio chiaro');
   await p.evaluate(() => { window.__cu = URL.createObjectURL; URL.createObjectURL = () => 'blob:rotto' }); r = await prova([{ text: TORTA, confidence: 100 }]);

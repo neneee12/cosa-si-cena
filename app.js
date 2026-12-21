@@ -404,9 +404,9 @@ function ocrText(file,onp,flat){ocrProg=onp||null;var nat=nativeOcr();
     return ocrW.then(function(w){return Promise.resolve(w.setParameters?w.setParameters({tessedit_pageseg_mode:flat?"6":"3"}):null).then(function(){return w.recognize(cv,{},{text:true,blocks:true})})}).then(function(r){var d=r&&r.data||{},lt=flat?null:layoutText(tessLines(d));return{c:typeof d.confidence==="number"?d.confidence:100,t:lt||String(d.text||"")}})}
   function turned(cv,deg){var k=rotCanvas(cv,deg);return once(k).then(function(r){freeCanvas(k);return r},function(e){freeCanvas(k);throw e})}
   function best(cv){return once(cv).then(function(a){if(a.c>=55)return a;
-    /* Se girarla non riesce resta la prima lettura. */
+    /* Se girarla non riesce resta la prima lettura; se invece il lettore è bloccato bisogna dirlo. */
     return turned(cv,90).then(function(b){if(b.c>=55&&b.c>a.c)return b;
-      return turned(cv,270).then(function(c){return[a,b,c].sort(function(x,y){return y.c-x.c})[0]})}).catch(function(){return a})})}
+      return turned(cv,270).then(function(c){return[a,b,c].sort(function(x,y){return y.c-x.c})[0]})}).catch(function(e){if(e.slow)throw e;return a})})}
   var prep=nat?shrinkTo(file,2400):loadScript(absUrl("vendor/ocr/tesseract.min.js")).then(function(){
     if(!ocrW)ocrW=Tesseract.createWorker("ita",1,{workerPath:absUrl("vendor/ocr/worker.min.js"),corePath:absUrl("vendor/ocr/"),langPath:absUrl("vendor/ocr"),
       logger:function(m){if(ocrProg&&m&&m.status==="recognizing text")ocrProg(m.progress||0)}}).catch(function(e){ocrW=null;throw e});
