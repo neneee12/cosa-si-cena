@@ -72,4 +72,7 @@ r = P('sito_telefono');
 ok(r.t === 'Ciambelle al forno' && r.i.join() === '150 g farina 00,100 g burro,4 uova' && r.s.length === 2 && /^Scaldare/.test(r.s[0]), 'sito dal telefono: nome dalle briciole, niente operatore, “della ricetta” non è un passo (' + r.i.join() + ' / ' + r.s.join(' ; ') + ')');
 tx = LAY.layoutText([B('Cassata della casa con ricotta di pecora', 0, 0, 900), ...[['ripieno', 'decorare', 'bagna'], ['ricotta', 'cedro', 'liquore'], ['zucchero', 'canditi', 'acqua'], ['vaniglia', 'glassa', 'limone']].flatMap((r, i) => r.map((t, k) => B(t, k * 330, 40 + i * 30, 200))), ...Array.from({ length: 14 }, (_, i) => B('riga lunga di preparazione numero ' + i, 0, 190 + i * 30, 900))]);
 ok(/ripieno\nricotta\nzucchero\nvaniglia\ndecorare/.test(tx) && tx.indexOf('limone') < tx.indexOf('numero 0'), 'tre colonne solo a metà pagina: si leggono una per una');
+const BL = (ws, y) => ({ words: ws, baseline: { x0: 0, x1: 800, y0: y, y1: y } });
+tx = LAY.tessLines({ blocks: [{ paragraphs: [{ lines: [BL([{ text: 'zucca', confidence: 90, bbox: { x0: 0, x1: 90, y0: 6, y1: 20 } }], 20), BL([{ text: '800', confidence: 90, bbox: { x0: 700, x1: 740, y0: 0, y1: 20 } }, { text: 'g', confidence: 90, bbox: { x0: 745, x1: 760, y0: 6, y1: 34 } }], 20)] }] }] });
+ok(tx.length === 2 && tx[0].y0 === tx[1].y0, 'nome e quantità lontani: stessa riga anche se le lettere hanno altezze diverse');
 console.log(fail ? fail + ' prove fallite' : 'Tutte le prove passate'); process.exit(fail ? 1 : 0);
