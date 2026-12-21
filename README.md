@@ -20,3 +20,7 @@ I dati restano nel browser (`localStorage`, chiavi `cosasicena.v1` e `cosasicena
 2. Fase 2: installabile sulla Home e utilizzabile offline.
 3. Nuova interfaccia: stile Pop sera, cinque schede (Gusti e Livello sono nella scheda Tu), settimana per giorno, spesa a linguette, ricette a griglia, modalità cucina con dose nel passo e timer ad anello.
 5. App unica (dalla vecchia recipe app): stato, etichette, caratteristiche, porzioni, cucina e fonte delle ricette; diario "l'ho cucinata"; raccolte; frigo legato a menù, spesa e Oggi; foto delle ricette e dei piatti online (Supabase Storage, `supabase/setup-foto.sql`); import da testo che salva il link come fonte. Prove: `test/test-ricette.js`, `test/test-unica.js`, `test/test-foto.js`.
+
+## Ricette dai video di YouTube
+
+Il servizio `supabase/functions/leggi-ricetta` chiede titolo e descrizione del video al servizio ufficiale di Google (YouTube Data API v3, gratis) e, se la descrizione collega la ricetta scritta, legge quella. Serve il segreto `YOUTUBE_API_KEY` nelle Edge Function di Supabase: la chiave non va mai scritta nel codice né nella pagina. Prove: `node test/test-youtube.js` (senza rete).
