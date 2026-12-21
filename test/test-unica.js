@@ -81,7 +81,9 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR
   ok(s.fridge.length === 2 && s.fridge[0].n === 'ceci cotti' && s.fridge[1].exp === tomorrow, 'due cose nel frigo, con quantità e scadenza');
   const ftxt = await page.textContent('#main');
   ok(/scade domani/.test(ftxt) && ftxt.indexOf('Spinaci') < ftxt.indexOf('Ceci cotti'), 'in cima ciò che scade prima, con "scade domani"');
-  ok(/Pasta e ceci/.test(await page.textContent('#main')), '"Cosa cucinare con quello che c\'è" propone pasta e ceci');
+  // gli spinaci scadono domani: davanti la ricetta che usa entrambe le cose, poi quelle con gli spinaci
+  const sugg = await page.$$eval('#main li:has(.rowbtn[data-act="recipe"])', a => a.map(x => x.textContent));
+  ok(/Curry di ceci e spinaci/.test(sugg[0] || '') && sugg.length === 5 && sugg.every(x => /spinaci/.test(x)), '"Cosa cucinare con quello che c\'è" propone prima ceci e spinaci insieme, poi gli spinaci che scadono');
   await page.fill('form[data-form="fridge"] input[name="n"]', 'spinaci'); await page.fill('form[data-form="fridge"] input[name="q"]', '300 g');
   await page.click('form[data-form="fridge"] button[type="submit"]');
   s = await st();
@@ -101,10 +103,13 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR
   await tabTo('spesa'); await page.click('[data-act="shopsec"][data-v="frigo"]');
   await page.click('[data-act="frdel"] >> nth=0');
   ok((await st()).fridge.length === 1, '"Finito" toglie dal frigo');
-  // il menù preferisce ciò che c'è nel frigo: con 6 ingredienti di pasta e ceci nel frigo esce più spesso
-  await setSt(() => { const s = JSON.parse(localStorage.getItem('cosasicena.v1')); s.fridge = ['ceci cotti', 'pasta corta', 'passata di pomodoro', 'cipolla', 'carota', 'sedano'].map((n, i) => ({ id: 'f' + i, n, q: '', exp: '' })); localStorage.setItem('cosasicena.v1', JSON.stringify(s)) });
-  let hits = 0; for (let k = 0; k < 20; k++) { await tabTo('settimana'); await page.click('[data-act="gen"]'); const w = (await st()).week; if (w.dinners.some(d => d.rid === 'pastaceci')) hits++ }
-  ok(hits >= 12, 'con il frigo pieno dei suoi ingredienti, pasta e ceci entra nel menù ' + hits + ' volte su 20');
+  // il menù preferisce ciò che c'è nel frigo: le ricette che usano almeno 3 di questi 6 ingredienti escono molto più che a frigo vuoto
+  const using = ['pastaceci', 'pastafagioli', 'zuppalenticchie', 'minestrone', 'pastalenticchie', 'pastapatateprovola', 'lenticchiesalsiccia', 'zuppacavolonero'];
+  const count = async names => {
+    await page.evaluate(names => { const s = JSON.parse(localStorage.getItem('cosasicena.v1')); s.fridge = names.map((n, i) => ({ id: 'f' + i, n, q: '', exp: '' })); localStorage.setItem('cosasicena.v1', JSON.stringify(s)) }, names); await page.reload();
+    let n = 0; for (let k = 0; k < 20; k++) { await tabTo('settimana'); await page.click('[data-act="gen"]'); n += (await st()).week.dinners.filter(d => using.includes(d.rid)).length } return n };
+  const full = await count(['ceci cotti', 'pasta corta', 'passata di pomodoro', 'cipolla', 'carota', 'sedano']), empty = await count([]);
+  ok(full >= 20 && full >= empty * 1.5, 'con il frigo pieno il menù usa di più quello che c\'è: ' + full + ' cene in 20 settimane, a frigo vuoto ' + empty);
 
   // ---------- import da testo: fonte e stato ----------
   await tabTo('ricette'); await page.click('[data-act="newrecipe"]');
