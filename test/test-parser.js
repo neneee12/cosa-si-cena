@@ -37,4 +37,39 @@ d = Tx('risotto-scatti'); ok(/^Risotto alla milanese/.test(d.nome) && d.passi.sp
 d = PX.parseText(FT.libro).d; ok(d.ingredienti.split('\n').length === 6 && /100 g burro$/m.test(d.ingredienti) && /^Spezzettate/.test(d.passi) && !/0,5 spezzettate|cal/.test(d.ingredienti), 'libro: ingredienti separati da • e passi “1 Spezzettate”');
 d = PX.parseText(FT.mano).d; ok(d.nome === 'Terrina di frutta e farina di mandorle' && /^frutta$/m.test(d.ingredienti) && d.passi.split('\n').length === 2 && /^Unire/.test(d.passi), 'quaderno senza intestazioni: ingredienti fino al primo “Unire”, poi i passi');
 d = S('carbonara-cucchiaio'); ok(/^Per prima cosa pulite/.test(d.passi) && d.passi.split('\n').length === 4, 'Cucchiaio: “Ecco come preparare…:” non fa perdere il primo passo');
+// Foto (tesseract): pagine su due colonne, elenchi di seguito, schermate del telefono.
+const N4 = k => parseText(C[k]);
+r = P('colonna');
+ok(r.t === 'Orecchiette porri e salsiccia' && r.s.length === 3 && !/86/.test(r.s[2]), 'foto, colonna: nome e tre passi, senza numero di pagina');
+ok(r.i.join() === '160 g orecchiette,2 porri,125 g salsiccia,20 g burro,0,5 bicchiere vino bianco,30 g pecorino', 'foto, colonna: ingredienti senza pallini, tempo e macchie');
+ok(N4('colonna').notes.some(n => /½/.test(n)), 'foto, colonna: avvisa che il mezzo bicchiere va controllato');
+r = P('seguito');
+ok(r.t === 'Orecchiette porri e salsiccia' && r.i.join() === '160 g orecchiette,2 porri,125 g salsiccia,20 g burro,30 g pecorino', 'foto, elenco di seguito dopo “Per 4 persone”');
+ok(r.s.length === 4 && /^Fateli stufare .* 12 minuti\. \| 12$/.test(r.s[1]), 'foto, paragrafo: un passo per frase, non per riga');
+r = P('rovescio');
+ok(r.i.join() === '400 g zucca,125 g ricotta,1 uova,40 g parmigiano,10 g burro' && r.s.length === 3 && /privatela dei semi/.test(r.s[0]), 'foto, preparazione prima degli ingredienti: “80 parmigiano” e “20 9g” sono grammi');
+r = P('schermata');
+ok(r.t === 'Sformato di zucca' && r.i.join() === '400 g zucca,1 uova,10 g burro' && r.s.length === 2, 'schermata: salta ora e “Indietro”, si ferma a “Il consiglio”');
+// Righe con posizione → testo in ordine di lettura.
+const LAY = new Function(src.slice(src.indexOf('/*PARSER-START*/'), src.indexOf('/*PARSER-END*/')) + src.slice(src.indexOf('function layoutText'), src.indexOf("/* Legge il testo di una foto.")) + ';return{layoutText:layoutText,tessLines:tessLines}')();
+const B = (t, x, y, w) => ({ t, x0: x, x1: x + w, y0: y, y1: y + 20 });
+let tx = LAY.layoutText([B('Ingredienti', 0, 0, 200), ...['zucca', 'ricotta', 'uova', 'burro'].flatMap((n, i) => [B(n, 0, 40 + i * 40, 150), B((i + 1) * 10 + ' g', 700, 42 + i * 40, 60)])]);
+ok(/^zucca 10 g$/m.test(tx) && /^burro 40 g$/m.test(tx), 'tabella: nome e quantità restano sulla stessa riga');
+tx = LAY.layoutText([B('Sformato di zucca al forno con ricotta', 0, 0, 900), ...[['800 g zucca', '20 g burro'], ['250 g ricotta', '10 g pepe'], ['80 g grana', '5 g sale']].flatMap((r, i) => [B(r[0], 0, 40 + i * 40, 300), B(r[1], 500, 40 + i * 40, 300)]), B('Procedimento', 0, 170, 200),
+  ...[0, 1, 2].flatMap(i => [B('sinistra ' + i, 0, 210 + i * 40, 400), B('destra ' + i, 500, 210 + i * 40, 400)])]);
+ok(tx.indexOf('5 g sale') < tx.indexOf('Procedimento') && tx.indexOf('sinistra 2') < tx.indexOf('destra 0'), 'ingredienti su due colonne sopra il procedimento: prima tutto l’elenco');
+const W = (t, x, y) => ({ text: t, confidence: 90, bbox: { x0: x, x1: x + 60, y0: y, y1: y + 20 } });
+const tl = LAY.tessLines({ blocks: [{ paragraphs: [{ lines: [{ words: [W('200', 0, 0), W('farina', 70, 2), W('Mescolate', 300, 9), W('bene', 370, 11)] }] }] }] });
+ok(tl.length === 2 && tl[0].t === '200 farina' && Math.abs(tl[0].y0 - tl[1].y0) < 2, 'riga che attraversa due colonne: si divide, e la pendenza si corregge');
+// Schemi delle foto vere: ricettario su due colonne, cartello della TV, sito visto dal telefono.
+r = P('ricettario');
+ok(r.t === 'Ravioli di zucca con burro e salvia', 'ricettario: il nome continua sulla seconda riga');
+ok(r.i.join() === '100 g farina di semola di grano duro,1 uova,0,5 rametto rosmarino,200 g zucca lasciata a scolare con acqua e sale per 15 minuti,165 g spinaci lavati,17 g burro', 'ricettario: righe a capo, “I rametto” = 1, niente quantità da sole (' + r.i.join() + ')');
+ok(r.s.length === 4 && !/Accessori|Kcal/.test(r.s.join()) && /vel 4\./.test(r.s.join()), 'ricettario: niente accessori né calorie, “vel. 4” non spezza il passo');
+r = P('cartello');
+ok(r.t === 'Farfalle al salmone' && r.i.join() === '320 g farfalle,100 g salmone affumicato,1 cipolla,1 bar. pomodorini di collina,concentrato pomodoro,0,5 bicchiere panna' && r.s.join('') === '', 'cartello TV: solo ingredienti, nessun passo inventato (' + r.i.join() + ')');
+r = P('sito_telefono');
+ok(r.t === 'Ciambelle al forno' && r.i.join() === '150 g farina 00,100 g burro,4 uova' && r.s.length === 2 && /^Scaldare/.test(r.s[0]), 'sito dal telefono: nome dalle briciole, niente operatore, “della ricetta” non è un passo (' + r.i.join() + ' / ' + r.s.join(' ; ') + ')');
+tx = LAY.layoutText([B('Cassata della casa con ricotta di pecora', 0, 0, 900), ...[['ripieno', 'decorare', 'bagna'], ['ricotta', 'cedro', 'liquore'], ['zucchero', 'canditi', 'acqua'], ['vaniglia', 'glassa', 'limone']].flatMap((r, i) => r.map((t, k) => B(t, k * 330, 40 + i * 30, 200))), ...Array.from({ length: 14 }, (_, i) => B('riga lunga di preparazione numero ' + i, 0, 190 + i * 30, 900))]);
+ok(/ripieno\nricotta\nzucchero\nvaniglia\ndecorare/.test(tx) && tx.indexOf('limone') < tx.indexOf('numero 0'), 'tre colonne solo a metà pagina: si leggono una per una');
 console.log(fail ? fail + ' prove fallite' : 'Tutte le prove passate'); process.exit(fail ? 1 : 0);
