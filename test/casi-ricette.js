@@ -164,6 +164,9 @@ Per il ripieno:
 - ] spicchio di aglio
 + 600 g di zucca lasciata a scolare con acqua
 e sale per 15 minuti
+500 g di spinaci lavati, tagliati a strisce e poi lasciati a scolare in acqua
+e sale per 15 minuti
++ 50 g di burro
 Accessori utili: matterello e rotella
 vassoio
 Esecuzio

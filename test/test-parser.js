@@ -64,7 +64,7 @@ ok(tl.length === 2 && tl[0].t === '200 farina' && Math.abs(tl[0].y0 - tl[1].y0) 
 // Schemi delle foto vere: ricettario su due colonne, cartello della TV, sito visto dal telefono.
 r = P('ricettario');
 ok(r.t === 'Ravioli di zucca con burro e salvia', 'ricettario: il nome continua sulla seconda riga');
-ok(r.i.join() === '100 g farina di semola di grano duro,1 uova,0,5 rametto rosmarino,200 g zucca lasciata a scolare con acqua e sale per 15 minuti', 'ricettario: righe a capo, “I rametto” = 1, niente quantità da sole (' + r.i.join() + ')');
+ok(r.i.join() === '100 g farina di semola di grano duro,1 uova,0,5 rametto rosmarino,200 g zucca lasciata a scolare con acqua e sale per 15 minuti,165 g spinaci lavati,17 g burro', 'ricettario: righe a capo, “I rametto” = 1, niente quantità da sole (' + r.i.join() + ')');
 ok(r.s.length === 4 && !/Accessori|Kcal/.test(r.s.join()) && /vel 4\./.test(r.s.join()), 'ricettario: niente accessori né calorie, “vel. 4” non spezza il passo');
 r = P('cartello');
 ok(r.t === 'Farfalle al salmone' && r.i.join() === '320 g farfalle,100 g salmone affumicato,1 cipolla,1 bar. pomodorini di collina,concentrato pomodoro,0,5 bicchiere panna' && r.s.join('') === '', 'cartello TV: solo ingredienti, nessun passo inventato (' + r.i.join() + ')');

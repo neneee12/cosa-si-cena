@@ -1219,6 +1219,8 @@ function parseText(txt){
       if(/^dosi( per)?:?$/i.test(L)){if(/^\d+$/.test(lines[j+1]||"")&&/^(persone|porzioni)/i.test(lines[j+2]||""))j+=2;continue}
       if(/^\d+\s*k?cal\b|\bk?cal\s*\/|calorie/i.test(L)){if(/^calorie per porzione/i.test(L)&&ingRaw.length&&/^[\d.,]+$/.test(ingRaw[ingRaw.length-1]))ingRaw.pop();continue}
       if(ENDI.test(L)){end=j;break}
+      /* "500 g di melanzane tagliate a tocchi e lasciate a bagno...": è un ingrediente lungo, non l'inizio dei passi. */
+      if(L.length>70&&L.length<130&&/^\d+(?:[.,]\d+)?\s*(?:g|gr|kg|ml|cl|l)\b/i.test(L)&&!/[.!?]\s/.test(L)&&!/^[^,]*,[^,]*\d[^,]*,/.test(L))L=L.slice(0,70).replace(/\s+\S*$/,"");
       if(ingRaw.length&&((L.length>70&&!/^\d[^.]*,[^.]*\d[^.]*,[^.]*$/.test(L))||/[.!?]\s+[A-ZÀ-Ý]/.test(L)&&(ph<0||L.split(/\s+/).length>8))){end=j;break}
       if(/^[\d.,]+$/.test(L)&&lines[j+1]&&/^calorie per porzione/i.test(lines[j+1]))continue;
       ingRaw.push(L)}
