@@ -1,7 +1,10 @@
 // Cosa si cena: legge una pagina di ricette al posto dell'app (il browser non può leggere pagine di altri siti).
 // Riceve { url }, risponde con nome, ingredienti, passi e tempo presi dai dati "Recipe" che quasi tutti i siti di ricette
 // mettono nella pagina (schema.org, JSON-LD). Se mancano, risponde con il testo della pagina: l'app prova a leggerlo da sola.
+// Per i video di YouTube chiede titolo e descrizione al servizio ufficiale di Google (segreto YOUTUBE_API_KEY, gratis);
+// se nella descrizione c'è il link alla ricetta scritta, legge quella.
 // Solo per chi ha fatto l'accesso (Supabase controlla il token prima di chiamare questa funzione).
+import { recipeLinks, videoId } from "./youtube.ts";
 
 // Solo l'app può chiamarla dal browser: il sito su GitHub Pages, l'app iPhone (Capacitor) e le prove in locale.
 const ORIGINS = ["https://neneee12.github.io", "capacitor://localhost", "http://localhost", "https://localhost"];
@@ -120,6 +123,52 @@ function findRecipe(node: unknown): Record<string, unknown> | null {
   return null;
 }
 
+function pageTitle(html: string) {
+  return clean((/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html) || [])[1] || "");
+}
+// La ricetta dai dati "Recipe" della pagina, oppure null.
+function recipeFrom(html: string, url: URL) {
+  for (const m of html.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+    let data: unknown;
+    try { data = JSON.parse(m[1].trim()) } catch { continue }
+    const r = findRecipe(data);
+    if (!r) continue;
+    const ings = (Array.isArray(r.recipeIngredient) ? r.recipeIngredient : Array.isArray(r.ingredients) ? r.ingredients : []).map((x) => clean(text(x))).filter(Boolean);
+    const st = steps(r.recipeInstructions);
+    if (!ings.length && !st.length) continue;
+    return {
+      ok: true, kind: "recipe", url: url.href,
+      name: clean(text(r.name)) || pageTitle(html),
+      ingredients: ings.slice(0, 60),
+      steps: st.slice(0, 40),
+      minutes: minutes(r.totalTime) || minutes(r.cookTime) + minutes(r.prepTime),
+      yield: clean(text(r.recipeYield)),
+    };
+  }
+  return null;
+}
+
+// Un video di YouTube: titolo e descrizione, o la ricetta scritta se la descrizione la collega. La chiave non esce mai da qui.
+async function readVideo(id: string) {
+  const key = Deno.env.get("YOUTUBE_API_KEY");
+  if (!key) return reply({ error: "La lettura dei video di YouTube non è ancora attiva" }, 503);
+  let sn: { title?: string; description?: string } | undefined;
+  try {
+    const res = await fetch("https://www.googleapis.com/youtube/v3/videos?part=snippet&id=" + id, { headers: { "X-Goog-Api-Key": key }, signal: AbortSignal.timeout(10_000) });
+    if (!res.ok) { console.error("youtube", res.status); await res.body?.cancel(); return reply({ error: res.status === 403 || res.status === 429 ? "YouTube per ora non risponde, riprova più tardi" : "Non riesco a leggere questo video" }, 502) }
+    sn = (await res.json()).items?.[0]?.snippet;
+  } catch { return reply({ error: "Non riesco a leggere questo video" }, 502) }
+  if (!sn) return reply({ error: "Questo video non c'è o è privato" }, 404);
+  const video = "https://www.youtube.com/watch?v=" + id, desc = String(sn.description || "").slice(0, 20_000);
+  for (const l of recipeLinks(desc)) {
+    try {
+      const page = await fetchPage(new URL(l)), r = page.status === 200 ? recipeFrom(page.html, page.url) : null;
+      if (r && r.ingredients.length && r.steps.length) return reply({ ...r, video });
+    } catch { /* il sito non si apre: resta la descrizione */ }
+  }
+  return reply({ ok: true, kind: "video", url: video, name: String(sn.title || ""), text: desc });
+}
+
 Deno.serve(async (req) => {
   HEAD = corsFor(req);
   if (req.method === "OPTIONS") return new Response("ok", { headers: HEAD });
@@ -127,6 +176,10 @@ Deno.serve(async (req) => {
   let url: URL;
   try { const u = String((await req.json()).url || "").trim(); if (u.length > 2000) throw 0; url = new URL(u) } catch { return reply({ error: "Link non valido" }, 400) }
   if (!allowed(url)) return reply({ error: "Link non valido" }, 400);
+
+  const vid = videoId(url);
+  if (vid === null) return reply({ error: "Questo link di YouTube non porta a un video" }, 400);
+  if (vid) return await readVideo(vid);
 
   let html = "";
   try {
@@ -138,27 +191,11 @@ Deno.serve(async (req) => {
     return reply({ error: "Non riesco ad aprire il sito" }, 502);
   }
 
-  const title = clean((/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html) || [])[1] || "");
-  for (const m of html.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
-    let data: unknown;
-    try { data = JSON.parse(m[1].trim()) } catch { continue }
-    const r = findRecipe(data);
-    if (!r) continue;
-    const ings = (Array.isArray(r.recipeIngredient) ? r.recipeIngredient : Array.isArray(r.ingredients) ? r.ingredients : []).map((x) => clean(text(x))).filter(Boolean);
-    const st = steps(r.recipeInstructions);
-    if (!ings.length && !st.length) continue;
-    return reply({
-      ok: true, kind: "recipe", url: url.href,
-      name: clean(text(r.name)) || title,
-      ingredients: ings.slice(0, 60),
-      steps: st.slice(0, 40),
-      minutes: minutes(r.totalTime) || minutes(r.cookTime) + minutes(r.prepTime),
-      yield: clean(text(r.recipeYield)),
-    });
-  }
+  const r = recipeFrom(html, url);
+  if (r) return reply(r);
   // Nessun dato "Recipe": si manda il testo della pagina, l'app prova con il suo import da testo.
   const body = html.replace(/<(script|style|noscript|svg|nav|footer|header)[\s\S]*?<\/\1>/gi, " ")
     .replace(/<(br|p|li|h\d|div|tr)[^>]*>/gi, "\n").replace(/<[^>]+>/g, " ");
   const lines = body.split("\n").map(clean).filter((l) => l.length > 1);
-  return reply({ ok: true, kind: "text", url: url.href, name: title, text: lines.join("\n").slice(0, 20_000) });
+  return reply({ ok: true, kind: "text", url: url.href, name: pageTitle(html), text: lines.join("\n").slice(0, 20_000) });
 });

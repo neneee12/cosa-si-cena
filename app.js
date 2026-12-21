@@ -467,11 +467,18 @@ function importLink(url){var st=$("#impst"),tx=$("#imp");if(!st||!tx)return;
   st.textContent="Leggo la pagina...";
   CSCSync.callFn("leggi-ricetta",{url:url}).then(function(d){
     if(!d||d.error)throw new Error(d&&d.error||"");
-    tx.value=d.kind==="recipe"?recipeToText(d):(d.text||"")+"\n"+url;
-    if(d.kind==="recipe"){var F=$('form[data-form="recipe"]'),r=fromStructured(d);if(F&&(r.d.ingredienti||r.d.passi)){fillFrom(F,r.d);var host="";try{host=new URL(url).hostname.replace(/^www\./,"")}catch(z){}impDone("Ricetta letta da "+(host||"il sito")+".",r.notes);return}}
+    if(d.kind==="video"){videoRead(d);return}
+    tx.value=d.kind==="recipe"?(d.video?d.video+"\n":"")+recipeToText(d):(d.text||"")+"\n"+url;
+    if(d.kind==="recipe"){var F=$('form[data-form="recipe"]'),r=fromStructured(d);if(F&&(r.d.ingredienti||r.d.passi)){fillFrom(F,r.d);var host="";try{host=new URL(url).hostname.replace(/^www\./,"")}catch(z){}impDone(d.video?"Ricetta letta da "+(host||"il sito")+", collegata al video.":"Ricetta letta da "+(host||"il sito")+".",r.notes);return}}
     impExtra=d.kind!=="recipe"?"Il sito non dice in modo chiaro quali sono ingredienti e passi: li ho cercati nel testo, controllali bene.":"";
     runFree();
   }).catch(function(e){st.textContent=(e&&e.message&&!/fetch|network|Failed/i.test(e.message)?e.message+". ":"Non riesco a leggere questo link. ")+"Puoi sempre copiare il testo della ricetta e incollarlo qui sotto."})}
+/* Un video di YouTube: la ricetta si cerca nella descrizione. Il link resta nel testo, così diventa la fonte. */
+function videoRead(d){var F=$('form[data-form="recipe"]'),tx=$("#imp"),st=$("#impst"),r=fromVideo(d);if(!F||!tx||!st)return;
+  tx.value=d.url+"\n"+(d.name||"")+(d.text?"\n"+d.text:"");
+  if(!r){if(F.elements.n&&!F.elements.n.value)F.elements.n.value=videoTitle(d.name);
+    st.textContent="Nella descrizione di questo video la ricetta non c'è. Ho messo il nome e tengo il link: scrivi tu ingredienti e passi, oppure leggili da uno screenshot.";return}
+  fillFrom(F,r.d);impDone("Ricetta letta dalla descrizione del video.",(r.d.passi?[]:["Nella descrizione ci sono solo gli ingredienti: aggiungi i passi guardando il video."]).concat(r.notes.filter(function(n){return r.d.passi||!/passaggi/.test(n)})))}
 function resizeImage(file,cb){
   var fr=new FileReader();fr.onerror=function(){cb(null)};
   fr.onload=function(){var im=new Image();im.onerror=function(){cb(null)};
@@ -1025,7 +1032,7 @@ var SAMPLE=null,SAMPLE_IMG="";
 function impBox(){var nat=nativeOcr();
   return'<div class="card stack impc" id="impc" data-tab="link"><h3 style="margin:0">Importa una ricetta</h3>'+
     seg("imptab",[["link","Da un sito"],["foto","Da una foto"],["testo","Da un testo"]],"link").replace('class="seg"','class="seg wide"')+
-    '<div class="imp-p stack" data-p="link"><p class="hint" style="margin:0">Incolla il link di una ricetta (GialloZafferano, un blog, il Cucchiaio...): leggo nome, ingredienti e passi.</p><div class="row"><input type="url" id="implink" inputmode="url" autocapitalize="off" placeholder="https://..." style="flex:1;min-width:0"><button type="button" class="btn p" data-act="implink">Leggi</button></div></div>'+
+    '<div class="imp-p stack" data-p="link"><p class="hint" style="margin:0">Incolla il link di una ricetta (GialloZafferano, un blog, il Cucchiaio...) o di un video di YouTube: leggo nome, ingredienti e passi.</p><div class="row"><input type="url" id="implink" inputmode="url" autocapitalize="off" placeholder="https://..." style="flex:1;min-width:0"><button type="button" class="btn p" data-act="implink">Leggi</button></div></div>'+
     '<div class="imp-p stack" data-p="foto"><p class="hint" style="margin:0">'+(nat?"Un libro, uno screenshot o il quaderno scritto a mano: legge l\'iPhone, gratis e in un attimo.":"Un libro, una rivista, uno screenshot: leggo il testo stampato, sul telefono e gratis.")+' Se la ricetta sta su più pagine, scegli tutte le foto insieme.</p><label class="btn p" style="cursor:pointer">Scegli o scatta le foto<input type="file" id="impocr" accept="image/*" multiple style="display:none"></label>'+(nat?"":'<button type="button" class="btn" data-act="scanhint">Scritta a mano? Scansiona con l\'iPhone</button>')+'</div>'+
     '<div class="imp-p stack" data-p="testo"><p class="hint" style="margin:0">Da Instagram o da un messaggio: copia la didascalia o il testo e incollalo qui. Riconosco da solo ingredienti e passi.</p><textarea id="imp" rows="5" placeholder="Incolla qui il testo della ricetta"></textarea><div class="row"><button type="button" class="btn p" data-act="importfree">Compila</button></div>'+(SAMPLE?'<details><summary class="small muted" style="cursor:pointer;min-height:36px">Testo disordinato o solo uno screenshot?</summary><div class="stack" style="margin-top:8px"><p class="hint" style="margin:0">Claude legge meglio i testi confusi e le immagini, ma usa il tuo utilizzo di Claude.</p>'+(SAMPLE_IMG?'<label class="f">Screenshot (facoltativo)<input type="file" id="impf" accept="'+esc(SAMPLE_IMG)+'"></label>':"")+'<div class="row"><button type="button" class="btn" data-act="import">Compila con Claude</button></div></div></details>':"")+'</div>'+
     '<p id="impst" class="impst" role="status"></p><div id="impok" class="impok"></div></div>'}
@@ -1305,6 +1312,30 @@ function parseText(txt){
     legumi:/legumi|ceci|lenticchi|fagioli|piselli|fave|borlott|chickpea|lentil|\bbeans?\b|\bpeas\b/.test(lc),
     uova:/\buova\b|\buovo\b|frittat|\beggs?\b|omelet/.test(lc),
     ingredienti:ings.join("\n"),passi:stepsOut.join("\n")}}}
+/* Descrizione di un video: via link, capitoli, hashtag, inviti a iscriversi e lettere "decorate"; il nome è il titolo del video.
+   Risponde null se dentro non ci sono ingredienti con quantità: meglio dirlo che riempire il modulo a caso. */
+function videoTitle(t){t=String(t||"").normalize("NFKC").replace(/[#@][^\s#@]+/g," ").replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu," ").replace(/\((?:[^)]*(?:commento|descrizione|ricetta)[^)]*)\)/gi," ").replace(/\s+/g," ").trim();
+  var up=(t.match(/[A-ZÀ-Ý]/g)||[]).length,lo=(t.match(/[a-zà-ù]/g)||[]).length;if(t.length>4&&up>lo)t=t.charAt(0).toUpperCase()+t.slice(1).toLowerCase();
+  /* "La faccio ogni volta..." è una frase, non un piatto con l'articolo. */
+  return(/^(la|lo|li|le) (faccio|fai|prepar|cucin|mangi|adoro|amo)/i.test(t)?t:cleanTitle(t)).replace(/[\s!.,:;–—-]+$/,"").slice(0,70)}
+function fromVideo(d){
+  var L=String(d.text||"").normalize("NFKC").split(/\r?\n/).map(function(l){
+    l=l.replace(/https?:\/\/\S+/g," ").replace(/(^|\s)#[^\s#]+/g," ").replace(/^\s*\(?\d{1,2}:\d{2}(?::\d{2})?\)?.*$/,"");
+    /* "I N G R E D I E N T I" */
+    l=l.replace(/(?:^|\s)((?:[A-ZÀ-Ý]\s){4,}[A-ZÀ-Ý])(?=\s|:|$)/g,function(m,w){return" "+w.replace(/\s/g,"")});
+    return l.replace(/^[^\wÀ-ÿ½¼¾\-–•*#(]+/,"").replace(/\s+/g," ").trim()}).filter(function(l){return l&&!/iscriv(i|e)(ti|tevi)|campanell|\bseguimi\b|\bseguici\b|instagram|facebook|tiktok|newsletter|mi piace|per altri video|video in collaborazione|collaborazion[ie] ?:|subscribe/i.test(l)});
+  /* "Ingredienti" può comparire due volte (una è il link al sito): vale quella seguita da più quantità. */
+  var i0=-1,top=-1;L.forEach(function(l,i){if(!IH.test(cleanLine(l)))return;var c=0;for(var j=i+1;j<L.length&&j<i+25&&!IH.test(cleanLine(L[j]));j++)if(ING_Q.test(L[j]))c++;if(c>top){top=c;i0=i}});
+  if(i0>-1){L=L.slice(i0);
+    /* Dopo la ricetta: righe divisorie, saluti, inviti a commentare, altri video. Da lì in poi non serve più niente. */
+    for(var k=1;k<L.length;k++)if(/^[_=*~\-–—.]{4,}$/.test(L[k])||/^((cari|ciao)\s+(amici|a tutti)|grazie\b|vota(te|)\b|scriv(i|ete)(mi)? |lascia(te|mi|temi)? un|prova(la|lo|le|li|tela|telo|tele|teli)( anche)? (e |subito|oggi)|(la|lo|le|li) prover|fa(mmi|temi) sapere|buon appetito|alla prossima|ultime? (video)?ricett|altre (video)?ricett|vuoi altre|scopri\b|guarda anche|il mio (libro|sito|canale)|la mia attrezzatura|attrezzatura|contatti\b|per collaborazioni|musica\b|music\b|follow\b|potreste anche)/i.test(L[k])){L=L.slice(0,k);break}
+    L=L.filter(function(l){return!/^per (la|il|lo|i|gli|le|l'|[a-zà-ù]+(are|ere|ire))\b[^\d.!?]{0,40}$/i.test(l)})}
+  /* In fondo alla descrizione ci sono spesso parole chiave separate da virgole. */
+  L=L.filter(function(l){return!((l.match(/,/g)||[]).length>=5&&!/\d/.test(l)&&!/[.!]\s*$/.test(l))});
+  var r=parseText((videoTitle(d.name)||"Ricetta")+"\n"+L.join("\n"));r.d.nome=videoTitle(d.name)||r.d.nome;
+  var q=r.d.ingredienti.split("\n").filter(function(x){return/^\d/.test(x)}).length;
+  if(!r.d.ingredienti||(i0<0&&q<3))return null;
+  return r}
 /*PARSER-END*/
 function fillFrom(F,d){
   var sv=function(n,v){var el=F.elements[n];if(el&&v!=null)el.value=v};
