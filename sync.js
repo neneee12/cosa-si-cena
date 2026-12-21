@@ -1,17 +1,17 @@
 /* Cosa si cena: accesso e sincronizzazione con Supabase.
    - Pagina di accesso con email e password, poi "spazio di casa" condiviso con un codice di 6 caratteri.
-   - Lo stato dell'app è diviso in due: la parte di casa (tabella households: menù, spesa, frigo, gusti...)
+   - Lo stato dell'app è diviso: la parte di casa (tabella household_parts, 4 parti: menù, spesa, frigo, casa)
      e la parte personale di ognuna (tabella personal: ricette, stati, raccolte, voti, foto).
      Il telefono resta la copia di lavoro: l'app parte e si usa senza rete, e sincronizza quando torna.
-   - Scrittura ritardata di 700 ms e condizionata: si salva solo se il record online è ancora quello che conosciamo.
-     Se nel frattempo qualcuno ha salvato, si tiene la sua versione e la nostra viene messa da parte
-     (Tu → Livello e ricordi → Backup), così nessuna modifica sparisce in silenzio. */
+   - Scrittura ritardata di 700 ms e condizionata, parte per parte: si salva solo se la parte online è ancora quella che conosciamo.
+     Se nel frattempo qualcuno l'ha salvata, si uniscono le modifiche di tutte e due; se toccano la stessa cosa
+     vince quella online e la nostra viene messa da parte (Tu → Livello e ricordi → Backup), così niente sparisce in silenzio. */
 (function () {
   "use strict";
   var C = window.CSC_CONFIG || {};
   var META = "cosasicena.sync", SAFE = "cosasicena.messa-da-parte", BUCKET = "foto";
   function phPath(key, owner) { return hid + "/" + (owner || user.id) + "/" + String(key).replace(/[^A-Za-z0-9_-]/g, "_") + ".jpg" }
-  var sb = null, api = null, user = null, hid = null, code = "", remoteAt = 0, pRemoteAt = 0, pHave = false, myName = "";
+  var sb = null, api = null, user = null, hid = null, code = "", pRemoteAt = 0, pHave = false, myName = "";
   var timer = null, busy = false, again = false, chan = null, mode = "login", msg = "";
 
   function $(s) { return document.querySelector(s) }
@@ -48,17 +48,18 @@
     var h = '<div class="auth" role="dialog" aria-modal="true" aria-labelledby="authttl"><div class="in">' +
       '<div class="logo img" aria-hidden="true"><img src="icons/logo.svg" alt=""></div>';
     if (mode === "reset") {
-      h += '<h1 id="authttl">Password dimenticata</h1><p class="muted">Scrivi la tua email: ti mando un codice per sceglierne una nuova.</p>' +
+      h += '<h1 id="authttl">Password dimenticata</h1><p class="muted">Scrivi la tua email: ti mando una mail per sceglierne una nuova.</p>' +
         '<form data-auth="reset" class="stack"><label class="f">Email<input type="email" name="email" autocomplete="email" inputmode="email" autocapitalize="off" value="' + esc(resetEmail) + '" required></label>' +
-        '<button class="btn p big" type="submit">Mandami il codice</button></form>' +
-        (resetEmail ? '<button type="button" class="btn g" data-auth="tocode">Ho già il codice</button>' : '') +
+        '<button class="btn p big" type="submit">Mandami la mail</button></form>' +
+        (resetEmail ? '<button type="button" class="btn g" data-auth="tocode">Ho già la mail</button>' : '') +
         '<button type="button" class="btn g" data-auth="tologin">Torna all\'accesso</button>';
     } else if (mode === "code") {
-      h += '<h1 id="authttl">Scrivi il codice</h1><p class="muted">Ti ho mandato una mail a <b>' + esc(resetEmail) + '</b> con un codice di poche cifre. Scrivilo qui e scegli la nuova password. Se non arriva, guarda nella posta indesiderata.</p>' +
+      h += '<h1 id="authttl">Guarda la posta</h1><p class="muted">Ti ho mandato una mail a <b>' + esc(resetEmail) + '</b>. Tocca il link nella mail: si apre una pagina dove scegli la nuova password. Poi torna qui ed entra con la password nuova. Se non arriva, guarda nella posta indesiderata.</p>' +
+        '<p class="small muted">Se nella mail trovi invece un codice di cifre, scrivilo qui sotto.</p>' +
         '<form data-auth="code" class="stack"><label class="f">Codice dalla mail<input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,12}" maxlength="12" placeholder="123456" required></label>' +
         '<label class="f">Nuova password (almeno 8 caratteri)<input type="password" name="password" minlength="8" autocomplete="new-password" required></label>' +
         '<button class="btn p big" type="submit">Cambia password ed entra</button></form>' +
-        '<button type="button" class="btn g" data-auth="resend">Rimanda il codice</button><button type="button" class="btn g" data-auth="tologin">Torna all\'accesso</button>';
+        '<button type="button" class="btn g" data-auth="resend">Rimanda la mail</button><button type="button" class="btn g" data-auth="tologin">Torna all\'accesso</button>';
     } else if (mode === "newpass") {
       h += '<h1 id="authttl">Nuova password</h1><p class="muted">Scegli la nuova password per entrare.</p>' +
         '<form data-auth="newpass" class="stack"><label class="f">Nuova password (almeno 8 caratteri)<input type="password" name="password" minlength="8" autocomplete="new-password" required></label>' +
@@ -88,8 +89,13 @@
   function busyBtn(on) { document.querySelectorAll("#auth button").forEach(function (b) { b.disabled = on }) }
 
   var resetEmail = "";
+  /* Il link della mail deve aprire il sito (nell'app installata l'indirizzo è capacitor://, che Supabase non accetta). */
+  var PUBLIC_URL = "https://neneee12.github.io/cosa-si-cena/";
+  function webBase() { return /^https?:$/.test(location.protocol) && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname) || window.CSC_FAKE_SUPABASE ? location.origin + location.pathname : PUBLIC_URL }
+  /* Arrivo dal link "cambia password": va mostrata la pagina della nuova password, non l'app. */
+  var recovering = /type=recovery/.test(location.hash + location.search);
   function sendReset() {
-    return sb.auth.resetPasswordForEmail(resetEmail, { redirectTo: location.origin + location.pathname }).then(function (r) { if (r && r.error) throw r.error });
+    return sb.auth.resetPasswordForEmail(resetEmail, { redirectTo: webBase() }).then(function (r) { if (r && r.error) throw r.error });
   }
   function onAuthSubmit(e) {
     var f = e.target.closest("[data-auth]"); if (!f) return; e.preventDefault();
@@ -109,7 +115,7 @@
         showAuth("login", "Ti ho mandato una mail: apri il link per confermare l'indirizzo, poi torna qui ed entra con email e password.");
       }).catch(function (x) { say(errText(x)) }).then(done);
     } else if (k === "reset") {
-      say("Mando il codice...");
+      say("Mando la mail...");
       resetEmail = String(fd.get("email")).trim();
       sendReset().then(function () { showAuth("code") }).catch(function (x) { say(errText(x)) }).then(done);
     } else if (k === "code") {
@@ -123,7 +129,7 @@
     } else if (k === "newpass") {
       say("Salvo la password...");
       sb.auth.updateUser({ password: String(fd.get("password")) }).then(function (r) {
-        if (r.error) throw r.error; user = r.data.user; api.toast("Password cambiata."); return afterLogin();
+        if (r.error) throw r.error; user = r.data.user; recovering = false; api.toast("Password cambiata. Ora puoi entrare anche nell'app con la password nuova."); return afterLogin();
       }).catch(function (x) { say(errText(x)) }).then(done);
     } else if (k === "join") {
       say("Cerco lo spazio...");
@@ -139,7 +145,7 @@
     else if (k === "tologin") showAuth("login");
     else if (k === "toreset") showAuth("reset");
     else if (k === "tocode") showAuth("code");
-    else if (k === "resend") { busyBtn(true); say("Rimando il codice..."); sendReset().then(function () { say("Fatto: guarda l'ultima mail arrivata.") }).catch(function (x) { say(errText(x)) }).then(function () { busyBtn(false) }) }
+    else if (k === "resend") { busyBtn(true); say("Rimando la mail..."); sendReset().then(function () { say("Fatto: guarda l'ultima mail arrivata.") }).catch(function (x) { say(errText(x)) }).then(function () { busyBtn(false) }) }
     else if (k === "local") { var m = meta(); m.local = true; setMeta(m); hideAuth(); api.status("local") }
     else if (k === "logout") logout();
     else if (k === "create") {
@@ -149,25 +155,95 @@
     }
   }
 
-  /* ---------- due parti: quella di casa e quella personale ----------
-     Di casa (tabella households): settimana, menù, spesa, frigo, gusti, budget, prezzi, cotture.
+  /* ---------- le parti dei dati ----------
      Personale (tabella personal, una riga per persona): ricette sue, stati, etichette, raccolte, voti e ricordi, foto.
      Le persone di casa vedono le righe personali delle altre (e usano le loro ricette nel menù),
-     ma il database lascia modificare a ognuna solo la propria. */
+     ma il database lascia modificare a ognuna solo la propria.
+     Di casa (tabella household_parts, dal 20/12/2026): 4 righe per casa, ognuna con la sua data, che si salvano da sole:
+       menu  = la settimana (cene, pranzi, colazioni)       spesa = cose aggiunte e spunte
+       frigo = cosa c'è in casa                             casa  = tutto il resto (gusti, budget, orari, prezzi, diario)
+     Così se una cambia il menù e l'altra spunta la spesa non c'è nessun conflitto.
+     La vecchia colonna households.state la tiene aggiornata il database, per le app non ancora aggiornate. */
   var MINE = ["custom", "rmeta", "cols", "memories", "photos"];
+  var PARTS = ["menu", "spesa", "frigo", "casa"], BASE = "cosasicena.sync.base";
   function partS(st) { var o = {}; Object.keys(st || {}).forEach(function (k) { if (MINE.indexOf(k) < 0) o[k] = st[k] }); return o }
   function partP(st) { var o = {}; MINE.forEach(function (k) { if (st && st[k] != null) o[k] = st[k] }); return o }
   function merge(s, p) { var o = clone(s || {}); MINE.forEach(function (k) { delete o[k]; if (p && p[k] != null) o[k] = clone(p[k]) }); return o }
+  function own(o, k) { return o != null && Object.prototype.hasOwnProperty.call(o, k) }
+  function isObj(v) { return !!v && typeof v === "object" && !Array.isArray(v) }
+  function cl(v) { return v === undefined ? undefined : JSON.parse(JSON.stringify(v)) }
+  /* Come la funzione parts_of del database (supabase/setup-parti.sql). */
+  function splitS(st) {
+    var s = partS(st), o = { menu: {}, spesa: {}, frigo: {}, casa: {} }; delete s.updatedAt;
+    if (isObj(s.week)) {
+      var mw = {}; Object.keys(s.week).forEach(function (k) {
+        if (k !== "extras" && k !== "checked") mw[k] = s.week[k];
+        if (k === "start" || k === "extras" || k === "checked") o.spesa[k] = s.week[k];
+      });
+      o.menu = { week: mw };
+    }
+    if (own(s, "fridge")) o.frigo = { fridge: s.fridge };
+    Object.keys(s).forEach(function (k) { if (k !== "week" && k !== "fridge") o.casa[k] = s[k] });
+    return clone(o);
+  }
+  /* Come state_from_parts del database. */
+  function joinS(p) {
+    var o = Object.assign({}, cl(p.casa) || {}, cl(p.frigo) || {}), m = p.menu || {}, sp = cl(p.spesa) || {};
+    if (isObj(m.week)) { delete sp.start; o.week = Object.assign(cl(m.week), sp) }
+    return o;
+  }
   function stable(v) {
     if (Array.isArray(v)) return "[" + v.map(stable).join(",") + "]";
     if (v && typeof v === "object") return "{" + Object.keys(v).sort().filter(function (k) { return v[k] !== undefined }).map(function (k) { return JSON.stringify(k) + ":" + stable(v[k]) }).join(",") + "}";
     return JSON.stringify(v);
   }
+  function same(a, b) { return stable(a) === stable(b) }
   function H(o, extra) { var x = clone(o || {}); delete x.updatedAt; var s = stable(x) + "|" + (extra || ""), h = 5381; for (var i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36) + "." + s.length }
-  function hS(st) { return H(partS(st)) }
   function hP(st) { return H(partP(st), myName) }
   function emptyP(p) { return MINE.every(function (k) { var v = p[k]; return v == null || (Array.isArray(v) ? !v.length : typeof v === "object" ? !Object.keys(v).length : !v) }) }
+  function emptyO(o) { return !isObj(o) || !Object.keys(o).length }
   function hasData(o) { return o && typeof o === "object" && Object.keys(o).length > 0 }
+  function bases() { try { return JSON.parse(localStorage.getItem(BASE) || "{}") || {} } catch (e) { return {} } }
+  function setBases(b) { try { localStorage.setItem(BASE, JSON.stringify(b)) } catch (e) {} }
+
+  /* Unione a tre: b = com'era all'ultimo salvataggio comune, l = qui, r = online.
+     Si tengono le modifiche di tutte e due (cose aggiunte, tolte, spuntate, giorni diversi del menù...).
+     Se la stessa cosa è cambiata in due modi diversi vince quella online e c.lost diventa vero:
+     allora la nostra versione intera va messa da parte, così non si perde niente. */
+  function idOf(x) { return isObj(x) && x.id != null ? "#" + x.id : "=" + stable(x) }
+  function merge3(b, l, r, c) {
+    if (same(l, r)) return cl(r);
+    if (same(b, l)) return cl(r);
+    if (same(b, r)) return cl(l);
+    if (isObj(l) && isObj(r)) {
+      var bb = isObj(b) ? b : {}, o = {};
+      Object.keys(r).concat(Object.keys(l).filter(function (k) { return !own(r, k) })).forEach(function (k) {
+        if (own(l, k) && own(r, k)) o[k] = merge3(bb[k], l[k], r[k], c);
+        else if (own(r, k)) { if (own(bb, k)) { if (same(bb[k], r[k])) return; c.lost = true } o[k] = cl(r[k]) } // tolto qui
+        else { if (own(bb, k) && same(bb[k], l[k])) return; o[k] = cl(l[k]) } // tolto online, oppure nuovo qui
+      });
+      return o;
+    }
+    if (Array.isArray(l) && Array.isArray(r)) {
+      var ba = Array.isArray(b) ? b : [], ids = function (a) { return a.some(function (x) { return isObj(x) && x.id != null }) };
+      if (!ids(l) && !ids(r) && l.length === r.length && ba.length === l.length) return l.map(function (x, i) { return merge3(ba[i], x, r[i], c) });
+      var mb = {}, ml = {}, seen = {}, out = [];
+      ba.forEach(function (x) { mb[idOf(x)] = x }); l.forEach(function (x) { ml[idOf(x)] = x });
+      r.forEach(function (x) {
+        var k = idOf(x); if (seen[k]) return; seen[k] = 1;
+        if (own(ml, k)) out.push(merge3(mb[k], ml[k], x, c));
+        else if (own(mb, k)) { if (!same(mb[k], x)) { c.lost = true; out.push(cl(x)) } } // tolto qui
+        else out.push(cl(x));
+      });
+      l.forEach(function (x) {
+        var k = idOf(x); if (seen[k]) return; seen[k] = 1;
+        if (own(mb, k) && same(mb[k], x)) return; // tolto online
+        out.push(cl(x));
+      });
+      return out;
+    }
+    c.lost = true; return cl(r);
+  }
   function othersOf(rows) {
     return (rows || []).filter(function (r) { return !user || r.user_id !== user.id }).map(function (r) {
       var s = r.state || {}; return { uid: r.user_id, name: r.name || "", custom: Array.isArray(s.custom) ? s.custom : [], photos: s.photos && typeof s.photos === "object" ? s.photos : {} };
@@ -189,62 +265,86 @@
   function fetchPersonal() {
     return sb.from("personal").select("user_id,name,state,updated_at").eq("household_id", hid).then(function (r) { if (r.error) throw r.error; return r.data || [] });
   }
+  function fetchParts() {
+    return sb.from("household_parts").select("part,state,updated_at").eq("household_id", hid).then(function (r) { if (r.error) throw r.error; return r.data || [] });
+  }
   function useHome(row, joined) {
     row = first(row); hid = row.id; code = row.invite_code || "";
     var m = meta(), isNew = m.hid !== hid;
     myName = (m.uid === user.id && m.name) || "";
-    return fetchPersonal().then(function (rows) {
+    return Promise.all([fetchParts(), fetchPersonal()]).then(function (x) {
       hideAuth();
-      reconcile(row, rows, true);
+      reconcile(row, x[0], x[1], true);
       if (isNew) api.toast(hasData(row.state) && Number(row.updated_at) ? (joined ? "Sei entrata nello spazio di casa: vedi lo stesso menù e la stessa spesa. Le tue ricette restano tue." : "Ho caricato i dati dello spazio di casa.") : "Spazio di casa pronto: i dati di questo dispositivo ora sono salvati online.");
       listen(); api.status(online() ? "cloud" : "offline"); api.render();
     });
   }
   /* Mette insieme quello che c'è online e quello che c'è sul dispositivo, parte per parte.
-     Online più recente e qui nessuna modifica non salvata: si prende quello online.
-     Online più recente e qui modifiche non salvate: si prende quello online e il nostro va messo da parte.
-     Qui modifiche non salvate e online niente di nuovo: si salva online. */
-  function reconcile(hrow, prows, force) {
-    var m = meta(), loc = clone(api.get()), me = user.id;
+     Online uguale a com'era: si salva la nostra, se è cambiata.
+     Online cambiato e qui niente di nuovo: si prende quella online.
+     Cambiato da tutte e due le parti: si uniscono le modifiche (merge3); se toccano la stessa cosa
+     vince quella online e la nostra copia intera va messa da parte (Tu → Livello e ricordi → Backup).
+     hrow (la riga households) serve solo la prima volta dopo l'aggiornamento dell'app. */
+  function reconcile(hrow, parts, prows, force) {
+    var m = meta(), loc = clone(api.get()), me = user.id, B = bases();
     var mine = null; (prows || []).forEach(function (r) { if (r.user_id === me) mine = r });
     api.others(othersOf(prows));
     pHave = !!mine;
     if (!myName) myName = (mine && mine.name) || String(user.email || "").split("@")[0];
-    var rat = Number(hrow.updated_at) || 0, rS = rat && hasData(hrow.state) ? partS(hrow.state) : null;
-    var pat = mine ? Number(mine.updated_at) || 0 : 0, rP = mine && pat && hasData(mine.state) ? partP(mine.state) : null;
-    var curS = hS(loc), curP = hP(loc);
-    var firstS = m.hid !== hid || m.sh == null, firstP = firstS || m.uid !== me || m.ph == null;
-    var takeS = null, takeP = null, aside = false, why = "", mergedS = false;
-    if (!rS) remoteAt = rat;
-    else if (firstS) { if (H(rS) !== curS) aside = true; takeS = rS; why = "i dati che c'erano su questo dispositivo prima di collegarti allo spazio di casa" }
-    else if (rat !== remoteAt) {
-      takeS = rS;
-      if (curS !== m.sh) {
-        var mg = api.mergeShared && api.mergeShared(rS, partS(loc));
-        if (mg) { takeS = mg; mergedS = true }
-        else { aside = true; why = "modifiche fatte mentre anche l'altra persona salvava" }
-      }
+    var aside = false, why = "", took = false, homeFirst = m.hid !== hid;
+
+    /* parte di casa */
+    var rem = {}; (parts || []).forEach(function (r) { if (PARTS.indexOf(r.part) > -1) rem[r.part] = r });
+    var lp = splitS(loc), pp = !homeFirst && isObj(m.pp) ? clone(m.pp) : null, nb = {}, nx = {};
+    // App appena aggiornata (prima c'era un pacchetto unico): se online nessuno ha salvato dopo di noi,
+    // il pacchetto online è la base comune e le nostre modifiche non ancora salvate partono come sempre.
+    if (!pp && !homeFirst && m.sh != null && hrow && Number(hrow.updated_at) === Number(m.at)) {
+      var hb = splitS(hrow.state || {}); pp = {};
+      PARTS.forEach(function (k) { if (rem[k]) { pp[k] = { at: Number(rem[k].updated_at) || 0, h: H(hb[k]) }; B[k] = hb[k] } });
     }
+    var firstS = !pp; pp = pp || {};
+    PARTS.forEach(function (k) {
+      var r = rem[k], l = lp[k], kn = pp[k];
+      nb[k] = B[k];
+      if (!r) { nx[k] = l; return }
+      var rat = Number(r.updated_at) || 0, rs = isObj(r.state) ? r.state : {};
+      if (!rat && emptyO(rs)) { nx[k] = l; pp[k] = { at: rat, h: "" }; delete nb[k]; return } // online ancora vuota: si salva la nostra
+      if (!firstS && kn && rat === kn.at) { nx[k] = l; return } // online invariata
+      if (firstS || !kn) {
+        if (!same(l, rs) && !emptyO(l)) { aside = true; why = why || "i dati che c'erano su questo dispositivo prima di collegarti allo spazio di casa" }
+        nx[k] = cl(rs);
+      } else if (H(l) === kn.h) nx[k] = cl(rs);
+      else {
+        var c = {}; nx[k] = merge3(B[k], l, rs, c);
+        if (c.lost) { aside = true; why = why || "modifiche fatte mentre anche l'altra persona salvava" }
+      }
+      pp[k] = { at: rat, h: H(rs) }; nb[k] = cl(rs); took = true;
+    });
+
+    /* parte personale */
+    var pat = mine ? Number(mine.updated_at) || 0 : 0, rP = mine && pat && hasData(mine.state) ? partP(mine.state) : null;
+    var curP = hP(loc), firstP = homeFirst || m.uid !== me || m.ph == null, takeP = null;
     if (!rP) {
       pRemoteAt = pat;
-      if (firstP && m.uid && m.uid !== me && !emptyP(partP(loc))) { aside = true; why = "le ricette di chi usava prima questo dispositivo"; takeP = {} }
+      if (firstP && m.uid && m.uid !== me && !emptyP(partP(loc))) { aside = true; why = why || "le ricette di chi usava prima questo dispositivo"; takeP = {} }
     }
     else if (firstP) { if (H(rP, myName) !== curP && !emptyP(partP(loc))) { aside = true; why = why || "le ricette che c'erano su questo dispositivo prima di entrare" } takeP = rP }
     else if (pat !== pRemoteAt) { if (curP !== m.ph) { aside = true; why = why || "modifiche alle tue ricette fatte da un altro tuo dispositivo nello stesso momento" } takeP = rP }
+
     m.hid = hid; m.code = code; m.email = user.email; m.uid = me; m.name = myName;
-    if (firstS && !takeS) delete m.sh;
+    delete m.sh; delete m.at; // vecchio pacchetto unico
     if (firstP && !takeP) delete m.ph;
+    var save = function () { var q = meta(); q.pp = pp; setMeta(q); setBases(nb) };
+    if (!took && !takeP) { m.pp = pp; setMeta(m); setBases(nb); push(); return }
     setMeta(m);
-    if (!takeS && !takeP) { push(); return }
     if (aside) putAside(loc, why);
-    var nx = merge(takeS || partS(loc), takeP || partP(loc));
-    nx.updatedAt = Math.max(Number(loc.updatedAt) || 0, rat, pat);
-    if (aside && !firstS && !firstP) api.toast("Avete modificato insieme: tengo la versione più recente. La tua è messa da parte in Tu → Livello e ricordi → Backup.");
-    api.adopt(nx, force, function () {
-      var g = api.get(), q = meta();
-      if (takeS) { remoteAt = rat; q.at = rat; q.sh = mergedS ? "unito" : hS(g) } // unito: le nostre spunte vanno ancora salvate
-      if (takeP) { pRemoteAt = pat; q.pat = pat; q.ph = takeP === rP ? hP(g) : undefined; if (q.ph === undefined) delete q.ph }
-      setMeta(q); push();
+    var nx2 = merge(joinS(nx), takeP || partP(loc));
+    nx2.updatedAt = Math.max(Number(loc.updatedAt) || 0, pat, Date.now());
+    if (aside && !firstS && !firstP) api.toast("Avete modificato la stessa cosa insieme: tengo la versione salvata online. La tua è messa da parte in Tu → Livello e ricordi → Backup.");
+    api.adopt(nx2, force, function () {
+      save();
+      if (takeP) { var q = meta(); pRemoteAt = pat; q.pat = pat; q.ph = takeP === rP ? hP(api.get()) : undefined; if (q.ph === undefined) delete q.ph; setMeta(q) }
+      push();
     });
   }
 
@@ -255,10 +355,11 @@
     if (!hid || !user) return;
     if (busy) { again = true; return }
     if (!online()) { api.status("offline"); return }
-    var st = clone(api.get()), m = meta(), s = partS(st), p = partP(st), hs = H(s), hp = H(p, myName);
-    if (hs === m.sh && hp === m.ph) { api.status("cloud"); return }
+    var st = clone(api.get()), m = meta(), sp = splitS(st), p = partP(st), hp = H(p, myName), pp = isObj(m.pp) ? m.pp : {};
+    var todo = PARTS.filter(function (k) { return pp[k] && H(sp[k]) !== pp[k].h });
+    if (!todo.length && hp === m.ph) { api.status("cloud"); return }
     busy = true;
-    var job = hs !== m.sh ? pushS(s, hs, st) : Promise.resolve(true);
+    var job = todo.reduce(function (pr, k) { return pr.then(function (go) { return go ? pushPart(k, sp[k]) : false }) }, Promise.resolve(true));
     job.then(function (go) { return go && hp !== meta().ph ? pushP(p, hp, st) : null }).then(function () {
       api.status("cloud");
     }).catch(function (x) {
@@ -269,12 +370,13 @@
       if (again) { again = false; push() }
     });
   }
-  function pushS(s, hs, st) {
-    var nu = Math.max(Date.now(), remoteAt + 1); s.updatedAt = nu;
-    return sb.from("households").update({ state: s, updated_at: nu }).eq("id", hid).eq("updated_at", remoteAt).select("updated_at").then(function (r) {
+  /* Si salva una parte solo se online è ancora quella che conosciamo (stessa data). */
+  function pushPart(k, v) {
+    var kn = meta().pp[k], nu = Math.max(Date.now(), kn.at + 1), h = H(v);
+    return sb.from("household_parts").update({ state: v, updated_at: nu }).eq("household_id", hid).eq("part", k).eq("updated_at", kn.at).select("updated_at").then(function (r) {
       if (r.error) throw r.error;
-      if (r.data && r.data.length) { remoteAt = nu; var m = meta(); m.at = nu; m.sh = hs; setMeta(m); return true }
-      return conflict(st).then(function () { return false });
+      if (r.data && r.data.length) { var q = meta(); q.pp = q.pp || {}; q.pp[k] = { at: nu, h: h }; setMeta(q); var b = bases(); b[k] = v; setBases(b); return true }
+      return conflict().then(function () { return false });
     });
   }
   function pushP(p, hp, st) {
@@ -288,39 +390,40 @@
     else q = sb.from("personal").update({ state: p, name: myName, updated_at: nu }).eq("user_id", user.id).eq("updated_at", pRemoteAt).select("updated_at");
     return q.then(done);
   }
-  /* Qualcun altro ha salvato mentre noi modificavamo: si rilegge tutto e si decide parte per parte. */
+  /* Qualcun altro ha salvato mentre noi modificavamo: si rilegge e si decide parte per parte. */
   function conflict() {
-    return Promise.all([fetchRemote(), fetchPersonal()]).then(function (x) { reconcile(x[0], x[1], true); api.status("cloud") });
-  }
-  function fetchRemote() {
-    return sb.from("households").select("state,updated_at").eq("id", hid).single().then(function (r) { if (r.error) throw r.error; return r.data });
+    return Promise.all([fetchParts(), fetchPersonal()]).then(function (x) { reconcile(null, x[0], x[1], true); api.status("cloud") });
   }
   /* Rilegge i dati online: dopo un avviso in tempo reale, quando l'app torna in primo piano o torna la rete. */
   function refresh() {
     if (!hid || !user || !online()) return;
     if (timer || busy) return; // c'è una nostra modifica in partenza: se qualcuno ha salvato, la scrittura lo scopre
-    Promise.all([fetchRemote(), fetchPersonal()]).then(function (x) {
+    Promise.all([fetchParts(), fetchPersonal()]).then(function (x) {
       if (timer || busy) return;
-      reconcile(x[0], x[1], false); api.status("cloud");
+      reconcile(null, x[0], x[1], false); api.status("cloud");
     }).catch(function () { api.status(online() ? "err" : "offline") });
   }
+  /* Tempo reale: ogni parte salvata dall'altra persona arriva qui. Quando il canale si (ri)collega,
+     per esempio dopo che il telefono è stato in tasca, si rilegge tutto per non perdere avvisi. */
   function listen() {
     if (chan || !sb.channel) return;
-    chan = sb.channel("casa-" + hid).on("postgres_changes", { event: "UPDATE", schema: "public", table: "households", filter: "id=eq." + hid }, function (p) {
-      var rat = p && p.new && Number(p.new.updated_at);
-      if (rat && rat === remoteAt) return; // è la nostra scrittura
+    chan = sb.channel("casa-" + hid).on("postgres_changes", { event: "*", schema: "public", table: "household_parts", filter: "household_id=eq." + hid }, function (p) {
+      var n = p && p.new, pp = meta().pp || {};
+      if (n && pp[n.part] && Number(n.updated_at) === pp[n.part].at) return; // è la nostra scrittura
       refresh();
     }).on("postgres_changes", { event: "*", schema: "public", table: "personal", filter: "household_id=eq." + hid }, function (p) {
       var n = p && p.new;
       if (n && user && n.user_id === user.id && Number(n.updated_at) === pRemoteAt) return;
       refresh();
-    }).subscribe();
+    });
+    var on1 = false;
+    chan.subscribe(function (s) { if (s === "SUBSCRIBED") { if (on1) refresh(); on1 = true } });
   }
   function logout() {
     var done = function () {
-      hid = null; code = ""; remoteAt = 0; pRemoteAt = 0; pHave = false; user = null; myName = "";
+      hid = null; code = ""; pRemoteAt = 0; pHave = false; user = null; myName = "";
       if (chan && sb.removeChannel) { sb.removeChannel(chan) } chan = null;
-      var m = meta(); delete m.hid; delete m.at; delete m.code; delete m.email; delete m.sh; delete m.ph; delete m.pat; setMeta(m);
+      var m = meta(); delete m.hid; delete m.at; delete m.code; delete m.email; delete m.sh; delete m.pp; delete m.ph; delete m.pat; setMeta(m); setBases({});
       api.others([]);
       api.status("local"); api.render(); showAuth("login", "Sei uscita. I dati restano su questo dispositivo.");
     };
@@ -353,16 +456,16 @@
     start: function (a) {
       api = a;
       sb = window.CSC_FAKE_SUPABASE || window.supabase.createClient(C.url, C.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: "cosasicena.auth" } });
-      if (sb.auth.onAuthStateChange) sb.auth.onAuthStateChange(function (ev, ses) { if (ev === "PASSWORD_RECOVERY") { user = ses && ses.user; setTimeout(function () { showAuth("newpass") }, 0) } });
+      if (sb.auth.onAuthStateChange) sb.auth.onAuthStateChange(function (ev, ses) { if (ev === "PASSWORD_RECOVERY") { recovering = true; user = ses && ses.user; setTimeout(function () { showAuth("newpass") }, 0) } });
       var a1 = $("#auth"); if (a1) { a1.addEventListener("submit", onAuthSubmit); a1.addEventListener("click", onAuthClick) }
       window.addEventListener("online", function () { if (hid) { api.status("cloud"); refresh() } });
       window.addEventListener("offline", function () { if (hid) api.status("offline") });
       document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") refresh() });
       var m = meta();
-      if (m.hid) { hid = m.hid; remoteAt = m.at || 0; pRemoteAt = m.pat || 0; code = m.code || ""; myName = m.name || ""; api.status(online() ? "cloud" : "offline") }
+      if (m.hid) { hid = m.hid; pRemoteAt = m.pat || 0; code = m.code || ""; myName = m.name || ""; api.status(online() ? "cloud" : "offline") }
       sb.auth.getSession().then(function (r) {
         var s = r && r.data && r.data.session;
-        if (s) { user = s.user; return afterLogin() }
+        if (s) { user = s.user; if (recovering) { showAuth("newpass"); return } return afterLogin() }
         hid = null; if (m.local) { api.status("local"); return } showAuth("login");
       }).catch(function () {
         if (hid) { api.status("offline"); return } if (!m.local) showAuth("login");
@@ -409,6 +512,8 @@
       });
     },
     dropAside: function () { try { localStorage.removeItem(SAFE) } catch (e) {} },
-    aside: aside
+    aside: aside,
+    /* Per le prove automatiche (test/test-parti.js). */
+    _t: { splitS: splitS, joinS: joinS, merge3: merge3 }
   };
 })();

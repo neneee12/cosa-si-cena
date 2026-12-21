@@ -35,5 +35,7 @@ ok(/^http:\/\/localhost:8792\/v4\/(index\.html)?#r1=/.test(await p.evaluate(()=>
 const c2=await b.newContext({...devices['iPhone 13'],serviceWorkers:'block'});const p2=await c2.newPage();
 await p2.goto(shared.replace('https://neneee12.github.io/cosa-si-cena/','http://localhost:8792/v4/index.html'));await p2.waitForTimeout(600);
 ok(await p2.isVisible('[data-act="savshared"]')&&!(await p2.isVisible('.wel')),'chi apre il link la prima volta vede subito la ricetta');
+await p2.evaluate(()=>{if(window.CSCSync&&CSCSync.showLogin)CSCSync.showLogin()});await p2.waitForTimeout(200);
+ok(!(await p2.isVisible('#auth .auth'))&&await p2.isVisible('[data-act="savshared"]'),'anche senza account la ricetta resta sopra la schermata di accesso');
 await p2.screenshot({path:(process.env.SHOTS||'/tmp')+'/5-ricevuta.png'});
 await b.close();srv.close();console.log(fail?fail+' fallite':'Tutte le prove passate');process.exit(fail?1:0)})();
