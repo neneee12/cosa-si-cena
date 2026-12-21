@@ -362,12 +362,14 @@ function layoutText(it,flat){
   all.forEach(function(r){if(r.w.some(crosses)||splitHere(r)){flush();out.push(r.w.map(function(w){return w.t}).join(" "))}else band=band.concat(r.w)});
   flush();return out.join("\n")}
 /* Le righe di tesseract con la loro posizione: una riga che attraversa due colonne si taglia dove c'è un vuoto largo, e la pendenza della foto si corregge. */
-function tessLines(d){var ls=[],sl=[],hs=[];
-  (d&&d.blocks||[]).forEach(function(b){(b.paragraphs||[]).forEach(function(q){(q.lines||[]).forEach(function(l){var w=(l.words||[]).filter(function(x){return x.text&&x.text.trim()&&!(x.confidence<40&&x.text.length<4&&!/\d/.test(x.text))});if(!w.length)return;ls.push(w);
+function tessLines(d){var ls=[],bl=[],sl=[],hs=[];
+  (d&&d.blocks||[]).forEach(function(b){(b.paragraphs||[]).forEach(function(q){(q.lines||[]).forEach(function(l){var w=(l.words||[]).filter(function(x){return x.text&&x.text.trim()&&!(x.confidence<40&&x.text.length<4&&!/\d/.test(x.text))});if(!w.length)return;ls.push(w);bl.push(l.baseline&&l.baseline.x1>l.baseline.x0?l.baseline:null);
     var a=w[0].bbox,z=w[w.length-1].bbox;if(w.length>3)sl.push(((z.y0+z.y1)-(a.y0+a.y1))/2/Math.max(1,(z.x0+z.x1-a.x0-a.x1)/2));w.forEach(function(x){hs.push(x.bbox.y1-x.bbox.y0)})})})});
   if(!ls.length)return[];
   var mid=function(a){a.sort(function(x,y){return x-y});return a[a.length>>1]||0},h=mid(hs),k=mid(sl),out=[];if(Math.abs(k)>.15)k=0;
-  ls.forEach(function(w){var run=[],put=function(){if(!run.length)return;var x0=run[0].bbox.x0,x1=run[run.length-1].bbox.x1,cy=0;run.forEach(function(x){cy+=(x.bbox.y0+x.bbox.y1)/2-k*(x.bbox.x0+x.bbox.x1)/2});cy/=run.length;
+  ls.forEach(function(w,li){var run=[],put=function(){if(!run.length)return;var x0=run[0].bbox.x0,x1=run[run.length-1].bbox.x1,cy=0;run.forEach(function(x){cy+=(x.bbox.y0+x.bbox.y1)/2-k*(x.bbox.x0+x.bbox.x1)/2});cy/=run.length;
+      /* La linea di base è uguale per "zucca" e "800 g"; il centro no, perché le lettere hanno altezze diverse. */
+      var b=bl[li];if(b)cy=(b.y0+b.y1)/2-k*(b.x0+b.x1)/2-h/2;
       out.push({t:run.map(function(x){return x.text}).join(" "),x0:x0,x1:x1,y0:cy-h/2,y1:cy+h/2});run=[]};
     w.forEach(function(x){var pv=run[run.length-1];if(/^[|¦]$/.test(x.text)){put();return}if(pv&&x.bbox.x0-pv.bbox.x1>h*1.3)put();run.push(x)});put()});
   return out}
@@ -388,7 +390,15 @@ function ocrText(file,onp,flat){ocrProg=onp||null;var nat=nativeOcr();
       logger:function(m){if(ocrProg&&m&&m.status==="recognizing text")ocrProg(m.progress||0)}}).catch(function(e){ocrW=null;throw e});
     return Promise.all([ocrW,shrinkTo(file,1800)]).then(function(x){return x[1]})});
   return prep.then(function(cv){if(nat&&onp)onp(.3);return best(cv)}).then(function(r){ocrConf=r.c;if(onp)onp(1);return r.t})}
-var ocrConf=100;
+var ocrConf=100,ocrRun=0,MAXFOTO=8;
+/* Più foto insieme: si leggono una dopo l'altra (in parallelo il telefono si pianta). say(numero, percentuale) aggiorna la scritta.
+   Una foto rovinata non ferma le altre: torna con testo vuoto e confidenza 0. */
+function ocrMany(files,say,flat){var out=[],err=null;
+  return files.reduce(function(pr,f,k){return pr.then(function(){say(k,0);
+    return ocrText(f,function(x){say(k,x)},flat).then(function(t){out.push({n:k+1,t:t,c:ocrConf})},function(e){err=e;out.push({n:k+1,t:"",c:0})})})},Promise.resolve())
+    .then(function(){if(err&&!out.some(function(x){return x.t}))throw err;return out})}
+function fotoSay(what,n){return function(k,x){return what+(n>1?" "+(k+1)+" di "+n:"")+"..."+(x?" "+Math.round(x*100)+"%":"")}}
+function fotoSkip(a){var m=a.map(function(x){return x.n});return!m.length?"":m.length===1?"La foto "+m[0]+" non si legge bene: l'ho saltata.":"Le foto "+m.slice(0,-1).join(", ")+" e "+m[m.length-1]+" non si leggono bene: le ho saltate."}
 var LIVETXT="Per la scrittura a mano usa l'iPhone: tocca la casella qui sotto e scegli “Scansiona testo”, oppure apri la foto in Foto, tieni premuto sul testo e copialo qui.";
 var bcReady=false;
 function readCode(file){return loadScript(absUrl("vendor/barcode/zxing-reader.js")).then(function(){
@@ -892,7 +902,7 @@ function viewWeek(){
 var frMsg="";
 function viewFridge(){
   var h='',fs=fridgeSorted();
-  h+='<section class="card stack"><h2 style="margin:0">Aggiungi al frigo</h2><div class="row"><label class="btn" style="cursor:pointer;flex:1">Foto dello scontrino<input type="file" id="frrcpt" accept="image/*" style="display:none"></label><label class="btn" style="cursor:pointer;flex:1">Foto del prodotto<input type="file" id="frprod" accept="image/*" capture="environment" style="display:none"></label></div><p class="small muted" id="frst" role="status" style="margin:0">'+esc(frMsg)+'</p><form data-form="fridge" class="stack"><div class="row"><label class="f" style="flex:1;min-width:150px">Cosa<input type="text" name="n" list="ingl" required placeholder="es. spinaci" autocomplete="off"></label><label class="f" style="width:110px">Quanto<input type="text" name="q" placeholder="200 g"></label></div><div class="row" style="align-items:flex-end"><label class="f" style="flex:1">Scade il (facoltativo)<input type="date" name="e"></label><button class="btn p" type="submit">Aggiungi</button></div><datalist id="ingl">'+allIngs().map(function(n){return'<option value="'+esc(n)+'">'}).join("")+'</datalist></form></section>';
+  h+='<section class="card stack"><h2 style="margin:0">Aggiungi al frigo</h2><div class="row"><label class="btn" style="cursor:pointer;flex:1">Foto scontrino<input type="file" id="frrcpt" accept="image/*" multiple style="display:none"></label><label class="btn" style="cursor:pointer;flex:1">Foto prodotti<input type="file" id="frprod" accept="image/*" multiple style="display:none"></label></div><p class="small muted" id="frst" role="status" style="margin:0">'+esc(frMsg)+'</p><form data-form="fridge" class="stack"><div class="row"><label class="f" style="flex:1;min-width:150px">Cosa<input type="text" name="n" list="ingl" required placeholder="es. spinaci" autocomplete="off"></label><label class="f" style="width:110px">Quanto<input type="text" name="q" placeholder="200 g"></label></div><div class="row" style="align-items:flex-end"><label class="f" style="flex:1">Scade il (facoltativo)<input type="date" name="e"></label><button class="btn p" type="submit">Aggiungi</button></div><datalist id="ingl">'+allIngs().map(function(n){return'<option value="'+esc(n)+'">'}).join("")+'</datalist></form></section>';
   h+='<section class="card stack"><div class="row sb"><h2 style="margin:0">Nel frigo</h2><span class="pill">'+fs.length+'</span></div>';
   if(!fs.length)h+=emptyHtml("frigo","Il frigo è vuoto, o quasi","Scrivi qui cosa avete in casa: il menù sceglie prima i piatti che lo usano e la spesa non te lo fa ricomprare.");
   else h+='<ul class="list">'+fs.map(function(f){var lb=expLabel(f),warn=expSoon(f,1);return'<li><div class="g"><b>'+esc(cap1(f.n))+'</b>'+(f.q?' <span class="muted small">'+esc(f.q)+'</span>':"")+(lb?'<div><span class="pill'+(warn?" warn":expSoon(f,3)?" tk":"")+'">'+lb+'</span></div>':"")+'</div><button class="btn sm g" data-act="frdel" data-id="'+f.id+'">Finito</button></li>'}).join("")+'</ul>';
@@ -1016,7 +1026,7 @@ function impBox(){var nat=nativeOcr();
   return'<div class="card stack impc" id="impc" data-tab="link"><h3 style="margin:0">Importa una ricetta</h3>'+
     seg("imptab",[["link","Da un sito"],["foto","Da una foto"],["testo","Da un testo"]],"link").replace('class="seg"','class="seg wide"')+
     '<div class="imp-p stack" data-p="link"><p class="hint" style="margin:0">Incolla il link di una ricetta (GialloZafferano, un blog, il Cucchiaio...): leggo nome, ingredienti e passi.</p><div class="row"><input type="url" id="implink" inputmode="url" autocapitalize="off" placeholder="https://..." style="flex:1;min-width:0"><button type="button" class="btn p" data-act="implink">Leggi</button></div></div>'+
-    '<div class="imp-p stack" data-p="foto"><p class="hint" style="margin:0">'+(nat?"Un libro, uno screenshot o il quaderno scritto a mano: legge l\'iPhone, gratis e in un attimo.":"Un libro, una rivista, uno screenshot: leggo il testo stampato, sul telefono e gratis.")+'</p><label class="btn p" style="cursor:pointer">Scegli o scatta una foto<input type="file" id="impocr" accept="image/*" style="display:none"></label>'+(nat?"":'<button type="button" class="btn" data-act="scanhint">Scritta a mano? Scansiona con l\'iPhone</button>')+'</div>'+
+    '<div class="imp-p stack" data-p="foto"><p class="hint" style="margin:0">'+(nat?"Un libro, uno screenshot o il quaderno scritto a mano: legge l\'iPhone, gratis e in un attimo.":"Un libro, una rivista, uno screenshot: leggo il testo stampato, sul telefono e gratis.")+' Se la ricetta sta su più pagine, scegli tutte le foto insieme.</p><label class="btn p" style="cursor:pointer">Scegli o scatta le foto<input type="file" id="impocr" accept="image/*" multiple style="display:none"></label>'+(nat?"":'<button type="button" class="btn" data-act="scanhint">Scritta a mano? Scansiona con l\'iPhone</button>')+'</div>'+
     '<div class="imp-p stack" data-p="testo"><p class="hint" style="margin:0">Da Instagram o da un messaggio: copia la didascalia o il testo e incollalo qui. Riconosco da solo ingredienti e passi.</p><textarea id="imp" rows="5" placeholder="Incolla qui il testo della ricetta"></textarea><div class="row"><button type="button" class="btn p" data-act="importfree">Compila</button></div>'+(SAMPLE?'<details><summary class="small muted" style="cursor:pointer;min-height:36px">Testo disordinato o solo uno screenshot?</summary><div class="stack" style="margin-top:8px"><p class="hint" style="margin:0">Claude legge meglio i testi confusi e le immagini, ma usa il tuo utilizzo di Claude.</p>'+(SAMPLE_IMG?'<label class="f">Screenshot (facoltativo)<input type="file" id="impf" accept="'+esc(SAMPLE_IMG)+'"></label>':"")+'<div class="row"><button type="button" class="btn" data-act="import">Compila con Claude</button></div></div></details>':"")+'</div>'+
     '<p id="impst" class="impst" role="status"></p><div id="impok" class="impok"></div></div>'}
 var impExtra="";
@@ -1148,6 +1158,24 @@ function pairIngs(a){var out=[],pq=null,pn=null;
     if(pq!==null){out.push(pq+" "+L);pq=null;return}
     if(pn!==null)out.push(pn);pn=L});
   if(pn!==null)out.push(pn);if(pq!==null)out.push(pq);return out}
+/* Più pagine della stessa ricetta in un testo solo. La galleria può dare le foto in disordine: la pagina con gli ingredienti va prima di quella
+   con soli passi, e le pagine di passi numerati seguono i numeri. Se due schermate si sovrappongono, le righe ripetute si tengono una volta. */
+function joinPages(pages){
+  var pg=pages.map(function(t){var L=String(t||"").split(/\r?\n/).map(function(l){return l.trim()}).filter(Boolean);
+    while(L.length&&/^\d{1,3}$/.test(L[L.length-1]))L.pop();while(L.length&&/^\d{1,3}$/.test(L[0]))L.shift();
+    var ing=L.some(function(l){return IH.test(cleanLine(l))}),nums=L.map(function(l){var m=/^(\d{1,2})\s*[.)]\s+\D/.exec(l);return m?Number(m[1]):0}).filter(Boolean);
+    return{L:L,ing:ing,first:nums[0]||0,steps:!ing&&(nums.length>0||L.some(function(l){return PH.test(cleanLine(l))})||/^[a-zà-ù]/.test(L[0]||""))}}).filter(function(x){return x.L.length});
+  var fi=-1;pg.forEach(function(x,i){if(fi<0&&x.ing)fi=i});
+  if(fi>0){var late=pg.slice(0,fi).filter(function(x){return x.steps});pg=pg.slice(0,fi).filter(function(x){return!x.steps}).concat([pg[fi]],late,pg.slice(fi+1))}
+  var st=pg.filter(function(x){return!x.ing&&x.first});
+  if(st.length>1&&st.length===pg.filter(function(x){return!x.ing}).length){var so=st.slice().sort(function(a,b){return a.first-b.first}),q=0;pg=pg.map(function(x){return x.ing?x:so[q++]})}
+  var key=function(l){return l.toLowerCase().replace(/[^a-zà-ù0-9]/g,"")};
+  return pg.reduce(function(out,x){if(!out.length)return x.L.slice();
+    var A=out.map(key),B=x.L.map(key),bk=0,ba=0,bb=0;
+    for(var a=0;a<=3;a++)for(var b=0;b<=5;b++)for(var k=Math.min(60,A.length-a,B.length-b);k>=2;k--){if(k<=bk)break;
+      var same=0,len=0;for(var i=0;i<k;i++)if(A[A.length-a-k+i]===B[b+i]&&B[b+i]){same++;len+=B[b+i].length}
+      if(same>=k*.8&&same>=2&&len>=25){bk=k;ba=a;bb=b;break}}
+    return bk?out.slice(0,out.length-ba).concat(x.L.slice(bb+bk)):out.concat(x.L)},[]).join("\n")}
 function parseText(txt){
   convUsed=false;halfUsed=false;var notes=[],raw=txt.split(/\r?\n/).map(function(l){return l.trim()}).filter(function(l){return l&&!/^[#@.·\s]+$/.test(l)});
   raw=raw.map(function(l){return/^#\s?\S/.test(l)?"tag:":l}).filter(function(l){return!/^@/.test(l)&&!/^(seguimi|salva|condividi|metti like|link in bio|tagga|follow me|save this|share this)/i.test(l)});
@@ -1288,7 +1316,7 @@ function runFree(){
   if(!txt.trim()){st.textContent="Incolla prima il testo della ricetta.";return}
   if(/^https?:\/\/\S+$/i.test(txt.trim())&&window.CSCSync&&CSCSync.active()){importLink(txt.trim());return}
   var r=parseText(txt);
-  if(!r.d.ingredienti&&!r.d.passi){st.textContent="Non ho trovato ingredienti né passaggi. Prova a incollare il testo intero"+(SAMPLE?" oppure usa Claude qui sotto.":".");return}
+  if(!r.d.ingredienti&&!r.d.passi){impExtra="";st.textContent="Non ho trovato ingredienti né passaggi. Prova a incollare il testo intero"+(SAMPLE?" oppure usa Claude qui sotto.":".");return}
   fillFrom(F,r.d);
   impDone(r.d.nome?"Ricetta letta: "+r.d.nome:"Ricetta letta",r.notes)}
 function ingLine(i){return(i.q?i.q+(i.u&&i.u!=="pz"?" "+i.u:"")+" ":"")+i.n}
@@ -1418,10 +1446,10 @@ function renderOv(){
     h='<div class="row sb"><h2 style="margin:0">'+esc(sr.name)+'</h2><button class="btn sm" data-act="closeov">Chiudi</button></div><p class="small muted" style="margin:0">Ricetta arrivata con un link. Se ti piace, salvala tra le tue.</p><div class="row"><span class="pill">'+sr.t+' min</span><span class="pill">≈ '+eur(rcost(sr))+'</span></div><h3>Ingredienti per 2</h3>'+ingrHtml(sr)+'<h3>Passi</h3><ol style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px">'+sr.steps.map(function(x){return'<li>'+esc(x.x)+(x.m?' <span class="pill">'+x.m+' min</span>':"")+'</li>'}).join("")+'</ol><button class="btn p big" data-act="savshared">Salva tra le mie ricette</button>'}
   else if(ov.type==="anno"){h=yearHtml()}
   else if(ov.type==="rcpt"){var nsel=ov.items.filter(function(x){return x.on}).length;var nprice=ov.items.filter(function(x){return rcUnit(x)>0}).length;
-    h='<div class="row sb"><h2 style="margin:0">Dallo scontrino</h2><button class="btn sm" data-act="closeov">Annulla</button></div>'+(ov.items.length?'<p class="small muted" style="margin:0">Togli la spunta a quello che non va in frigo e correggi i nomi se serve.</p><ul class="list">'+ov.items.map(function(x,k){return'<li style="flex-wrap:wrap"><input type="checkbox" class="rck" data-chg="rcon" data-i="'+k+'"'+(x.on?" checked":"")+' aria-label="Metti in frigo"><input type="text" value="'+esc(x.n)+'" data-chg="rcname" data-i="'+k+'" aria-label="Nome" style="flex:1;min-width:0">'+
-        (x.p>0?'<div class="row nowrap small muted" style="width:100%;padding-left:30px;gap:8px;align-items:center"><span class="mono" style="white-space:nowrap">'+eur(x.p)+'</span>'+(rcKnown(x)?'<input type="text" value="'+esc(x.q||"")+'" data-chg="rcq" data-i="'+k+'" placeholder="quanto?" aria-label="Quanto hai comprato" style="width:96px;padding:4px 8px">':"")+'<span id="rcu'+k+'">'+rcUnitLab(x)+'</span></div>':"")+'</li>'}).join("")+'</ul><p class="small muted" id="rcnp" style="margin:0">'+rcNpLab(nprice)+'</p>'+
+    h='<div class="row sb"><h2 style="margin:0">'+(ov.prod?"Dalle foto":"Dallo scontrino")+'</h2><button class="btn sm" data-act="closeov">Annulla</button></div>'+(ov.note?'<p class="small muted" style="margin:0">'+esc(ov.note)+'</p>':"")+(ov.items.length?'<p class="small muted" style="margin:0">Togli la spunta a quello che non va in frigo e correggi i nomi se serve.</p><ul class="list">'+ov.items.map(function(x,k){return'<li style="flex-wrap:wrap"><input type="checkbox" class="rck" data-chg="rcon" data-i="'+k+'"'+(x.on?" checked":"")+' aria-label="Metti in frigo"><input type="text" value="'+esc(x.n)+'" data-chg="rcname" data-i="'+k+'" aria-label="Nome" style="flex:1;min-width:0">'+
+        (x.p>0?'<div class="row nowrap small muted" style="width:100%;padding-left:30px;gap:8px;align-items:center"><span class="mono" style="white-space:nowrap">'+eur(x.p)+'</span>'+(rcKnown(x)?'<input type="text" value="'+esc(x.q||"")+'" data-chg="rcq" data-i="'+k+'" placeholder="quanto?" aria-label="Quanto hai comprato" style="width:96px;padding:4px 8px">':"")+'<span id="rcu'+k+'">'+rcUnitLab(x)+'</span></div>':"")+(x.fq||x.exp?'<div class="small muted" style="width:100%;padding-left:30px">'+esc([x.fq,x.exp?"scade "+prettyDate(x.exp):""].filter(Boolean).join(" · "))+'</div>':"")+'</li>'}).join("")+'</ul>'+(ov.prod?"":'<p class="small muted" id="rcnp" style="margin:0">'+rcNpLab(nprice)+'</p>')+
       '<label class="tgl"><input type="checkbox" data-chg="rcshop"'+(ov.shop?" checked":"")+'><span>Spunta anche queste cose nella lista della spesa</span></label><button class="btn p big" data-act="rcsave"'+(nsel||nprice?"":" disabled")+'>'+rcBtnLab(nsel)+'</button>':'<p class="muted" style="margin:0">Non ho trovato righe con un prodotto e un prezzo. Prova con una foto più vicina e dritta, con lo scontrino ben steso.</p>')+
-      '<details><summary class="small muted" style="cursor:pointer;min-height:36px">Testo letto dalla foto</summary><pre class="ocr">'+esc(ov.raw)+'</pre></details>'}
+      (ov.raw?'<details><summary class="small muted" style="cursor:pointer;min-height:36px">Testo letto dalla foto</summary><pre class="ocr">'+esc(ov.raw)+'</pre></details>':"")}
   else if(ov.type==="quick"){h=quickHtml()}
   else if(ov.type==="now"){h=nowHtml()}
   else if(ov.type==="tonight"){h=tonightHtml()}
@@ -1662,16 +1690,28 @@ document.addEventListener("change",function(e){
     resizeImage(ff,function(d){if(!ov||ov.type!=="rate")return;if(d){ov.photo=d;renderOv()}else toast("Non riesco a leggere questa foto.")});return}
   if(e.target&&e.target.id==="rcphoto"&&e.target.files&&e.target.files[0]&&ov&&ov.type==="recipe"){var fr2=e.target.files[0],prid=e.target.dataset.rid;e.target.value="";
     resizeImage(fr2,function(d){if(!d){toast("Non riesco a leggere questa foto.");return}if(!photoSet("r:"+prid,d))toast("La foto non entra: spazio finito su questo dispositivo.");touch();if(ov&&ov.type==="recipe")renderOv();renderMain()});return}
-  if(e.target&&e.target.id==="impocr"&&e.target.files&&e.target.files[0]){var fo=e.target.files[0],ist=$("#impst");e.target.value="";
-    if(ist)ist.textContent=ocrReady()?"Leggo la foto...":"Preparo il lettore (la prima volta scarica circa 6 MB, poi resta sul telefono)...";
-    ocrText(fo,function(pr){var s1=$("#impst");if(s1)s1.textContent="Leggo la foto... "+Math.round(pr*100)+"%"}).then(function(t){var tx=$("#imp");if(!tx)return;
-      if(t.replace(/\s/g,"").length<20){impTab("testo");$("#impst").textContent="Nella foto non vedo abbastanza testo. "+LIVETXT;return}
-      if(ocrConf<55){tx.value="";impTab("testo");$("#impst").textContent="Non riesco a leggere bene questa foto: forse è scritta a mano. "+LIVETXT;tx.focus();return}
-      tx.value=t.trim();runFree()}).catch(function(x){try{console.warn("ocr",x)}catch(z){}var s2=$("#impst");if(s2)s2.textContent=x&&x.message||"Non riesco a leggere la foto."});return}
-  if(e.target&&e.target.id==="frrcpt"&&e.target.files&&e.target.files[0]){var fr3=e.target.files[0];e.target.value="";
-    frSay(ocrReady()?"Leggo lo scontrino...":"Preparo il lettore (la prima volta scarica circa 6 MB, poi resta sul telefono)...");
-    ocrText(fr3,function(pr){frSay("Leggo lo scontrino... "+Math.round(pr*100)+"%")},true).then(function(t){frSay("");
-      ov={type:"rcpt",raw:t,shop:true,items:parseReceipt(t).map(function(x){return{n:x.n,on:true,p:x.p,q:x.q}})};renderOv()}).catch(function(x){frSay(x.message||"Non riesco a leggere la foto.")});return}
+  if(e.target&&e.target.id==="impocr"&&e.target.files&&e.target.files[0]){var fo=[].slice.call(e.target.files),over=fo.length>MAXFOTO,run=++ocrRun,lab;fo=fo.slice(0,MAXFOTO);lab=fotoSay("Leggo la foto",fo.length);e.target.value="";
+    var isay=function(t){var s1=$("#impst");if(s1&&run===ocrRun)s1.textContent=t};
+    isay(ocrReady()?lab(0,0):"Preparo il lettore (la prima volta scarica circa 6 MB, poi resta sul telefono)...");
+    ocrMany(fo,function(k,x){if(x||k||ocrReady())isay(lab(k,x))}).then(function(ps){var tx=$("#imp");if(!tx||run!==ocrRun)return;
+      var full=ps.filter(function(x){return x.t.replace(/\s/g,"").length>=20}),good=full.filter(function(x){return x.c>=55});
+      if(!full.length){impTab("testo");$("#impst").textContent=(fo.length>1?"Nelle foto":"Nella foto")+" non vedo abbastanza testo. "+LIVETXT;return}
+      if(!good.length){tx.value="";impTab("testo");$("#impst").textContent="Non riesco a leggere bene "+(fo.length>1?"queste foto: forse sono scritte":"questa foto: forse è scritta")+" a mano. "+LIVETXT;tx.focus();return}
+      impExtra=[fotoSkip(ps.filter(function(x){return good.indexOf(x)<0})),over?"Leggo al massimo "+MAXFOTO+" foto alla volta: le altre non le ho guardate.":""].filter(Boolean).join(" ");
+      tx.value=good.length>1?joinPages(good.map(function(x){return x.t})):good[0].t.trim();runFree()}).catch(function(x){try{console.warn("ocr",x)}catch(z){}isay(x&&x.message||"Non riesco a leggere la foto.")});return}
+  if(e.target&&e.target.id==="frrcpt"&&e.target.files&&e.target.files[0]){var fr3=[].slice.call(e.target.files),ro=fr3.length>MAXFOTO,rr=++ocrRun,rl;fr3=fr3.slice(0,MAXFOTO);rl=fotoSay(fr3.length>1?"Leggo la foto":"Leggo lo scontrino",fr3.length);e.target.value="";
+    frSay(ocrReady()?rl(0,0):"Preparo il lettore (la prima volta scarica circa 6 MB, poi resta sul telefono)...");
+    ocrMany(fr3,function(k,x){if(rr===ocrRun&&(x||k||ocrReady()))frSay(rl(k,x))},true).then(function(ps){if(rr!==ocrRun)return;
+      /* La riga vuota tra una foto e l'altra evita di attaccare "2 X 0,89" al prodotto sbagliato. */
+      var t=ps.map(function(x){return x.t}).join("\n\n"),bad=fr3.length>1?ps.filter(function(x){return!parseReceipt(x.t).length}):[];
+      frSay([bad.length<ps.length?fotoSkip(bad):"",ro?"Leggo al massimo "+MAXFOTO+" foto alla volta.":""].filter(Boolean).join(" "));
+      ov={type:"rcpt",raw:t,shop:true,note:frMsg,items:parseReceipt(t).map(function(x){return{n:x.n,on:true,p:x.p,q:x.q}})};renderOv()}).catch(function(x){if(rr===ocrRun)frSay(x.message||"Non riesco a leggere la foto.")});return}
+  if(e.target&&e.target.id==="frprod"&&e.target.files&&e.target.files.length>1){var fps=[].slice.call(e.target.files,0,MAXFOTO),po=e.target.files.length>MAXFOTO,rp=++ocrRun,found=[],lost=[];e.target.value="";
+    fps.reduce(function(pr,f,k){return pr.then(function(){if(rp!==ocrRun)return;frSay("Guardo la foto "+(k+1)+" di "+fps.length+"...");
+      return readCode(f).then(function(code){return code?productByCode(code):null}).then(function(pd){if(!pd){lost.push(k+1);return}
+        return ocrText(f).then(findExp,function(){return""}).then(function(ex){var same=found.filter(function(x){return x.n===pd.n})[0];if(same){if(!same.exp)same.exp=ex}else found.push({n:pd.n,on:true,p:0,q:"",fq:pd.q,exp:ex})})}).catch(function(){lost.push(k+1)})})},Promise.resolve())
+      .then(function(){if(rp!==ocrRun)return;var msg=[lost.length?(lost.length===1?"Nella foto "+lost[0]:"Nelle foto "+lost.join(", "))+" non ho riconosciuto il prodotto: aggiungilo a mano.":"",po?"Guardo al massimo "+MAXFOTO+" foto alla volta.":""].filter(Boolean).join(" ");frSay(msg);
+        if(found.length){ov={type:"rcpt",prod:true,raw:"",shop:true,note:msg,items:found};renderOv()}});return}
   if(e.target&&e.target.id==="frprod"&&e.target.files&&e.target.files[0]){var fp=e.target.files[0];e.target.value="";frSay("Cerco il codice a barre...");
     readCode(fp).then(function(code){
       if(!code){frSay("Non vedo il codice a barre. Fotografalo da vicino, dritto e a fuoco, oppure scrivi il nome qui sotto.");return}
@@ -1732,7 +1772,7 @@ document.addEventListener("click",function(e){
     case"implink":importLink((($("#implink")||{}).value||"").trim());break;
     case"rcsave":document.querySelectorAll('[data-chg="rcname"]').forEach(function(x){var it=ov.items[Number(x.dataset.i)];if(it)it.n=x.value.trim().toLowerCase()});
       var add=ov.items.filter(function(x){return x.on&&x.n}),nadd=0,nck=0;
-      add.forEach(function(x){if(!state.fridge.some(function(f){return f.n===x.n})){state.fridge.push({id:uid(),n:x.n,q:"",exp:""});nadd++}});
+      add.forEach(function(x){if(!state.fridge.some(function(f){return f.n===x.n})){state.fridge.push({id:uid(),n:x.n,q:x.fq||"",exp:x.exp||""});nadd++}});
       if(ov.shop){buildList().trips.forEach(function(T){T.items.forEach(function(o){if(o.extra||w.checked[o.key])return;var on=o.n.toLowerCase(),w1=on.split(" ")[0];
         if(add.some(function(x){return x.n===on||(w1.length>=4&&(" "+x.n+" ").indexOf(" "+w1)>-1)})){w.checked[o.key]=meId()||1;nck++}})})}
       var npr=savePrices(ov.items);
