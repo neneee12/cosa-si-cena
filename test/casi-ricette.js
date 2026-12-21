@@ -148,3 +148,52 @@ Preparazione
 2. Infornate per 25 minuti.
 Il consiglio
 Il giorno dopo è ancora più buono.`});
+
+// Schemi visti su foto vere trovate in rete (pagine di ricettari, cartelli della TV, schermate di siti), riscritti con altre ricette.
+Object.assign(module.exports,{
+ricettario:`Ravioli di zucca
+! con burro e salvia
+Ingredienti per 6 porzioni
+Per l'impasto:
++ 300 g di farina di semola di grano
+duro
+- 3 uova
+-10g
+Per il ripieno:
++ I rametto di rosmarino
+- ] spicchio di aglio
++ 600 g di zucca lasciata a scolare con acqua
+e sale per 15 minuti
+Accessori utili: matterello e rotella
+vassoio
+Esecuzio
+Preparare l'impasto:
+1. Lavorare la farina con le uova: 2 min. a vel. 4.
+Coprire e lasciar riposare per 15 minuti.
+2. Frullare la zucca: 15 sec. a vel. 8.
+Kcal 213
+3. Farcire la sfoglia e chiudere i ravioli.`,
+cartello:`RAI
+FARFALLE AL SALMONE
+È 320 g di farfalle
+: 100 g di salmone affumicato
+1 cipolla
+1 barattolo
+di pomodorini di collina
+concentrato pomodoro q.b.
+‘a bicchiere di panna
+: olio extravergine d’oliva`,
+sito_telefono:`eo000 WIND
+3G 12:07
+Ti trovi qui: Pagina iniziale Dolci > Ciambelle al forno
+INGREDIENTI
+150 g farina 00
+* 100 g burro
+* 4 uova
+* zucchero a velo
+Preparazione 20 min
+RICETTE
+PREPARAZIONE DELLA RICETTA
+Scaldare acqua e burro per 5 minuti a
+vel. 1 e aggiungere la farina.
+Formare le ciambelle e cuocerle in forno.`});

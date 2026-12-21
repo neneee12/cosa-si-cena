@@ -61,4 +61,15 @@ ok(tx.indexOf('5 g sale') < tx.indexOf('Procedimento') && tx.indexOf('sinistra 2
 const W = (t, x, y) => ({ text: t, confidence: 90, bbox: { x0: x, x1: x + 60, y0: y, y1: y + 20 } });
 const tl = LAY.tessLines({ blocks: [{ paragraphs: [{ lines: [{ words: [W('200', 0, 0), W('farina', 70, 2), W('Mescolate', 300, 9), W('bene', 370, 11)] }] }] }] });
 ok(tl.length === 2 && tl[0].t === '200 farina' && Math.abs(tl[0].y0 - tl[1].y0) < 2, 'riga che attraversa due colonne: si divide, e la pendenza si corregge');
+// Schemi delle foto vere: ricettario su due colonne, cartello della TV, sito visto dal telefono.
+r = P('ricettario');
+ok(r.t === 'Ravioli di zucca con burro e salvia', 'ricettario: il nome continua sulla seconda riga');
+ok(r.i.join() === '100 g farina di semola di grano duro,1 uova,0,5 rametto rosmarino,200 g zucca lasciata a scolare con acqua e sale per 15 minuti', 'ricettario: righe a capo, “I rametto” = 1, niente quantità da sole (' + r.i.join() + ')');
+ok(r.s.length === 4 && !/Accessori|Kcal/.test(r.s.join()) && /vel 4\./.test(r.s.join()), 'ricettario: niente accessori né calorie, “vel. 4” non spezza il passo');
+r = P('cartello');
+ok(r.t === 'Farfalle al salmone' && r.i.join() === '320 g farfalle,100 g salmone affumicato,1 cipolla,1 bar. pomodorini di collina,concentrato pomodoro,0,5 bicchiere panna' && r.s.join('') === '', 'cartello TV: solo ingredienti, nessun passo inventato (' + r.i.join() + ')');
+r = P('sito_telefono');
+ok(r.t === 'Ciambelle al forno' && r.i.join() === '150 g farina 00,100 g burro,4 uova' && r.s.length === 2 && /^Scaldare/.test(r.s[0]), 'sito dal telefono: nome dalle briciole, niente operatore, “della ricetta” non è un passo (' + r.i.join() + ' / ' + r.s.join(' ; ') + ')');
+tx = LAY.layoutText([B('Cassata della casa con ricotta di pecora', 0, 0, 900), ...[['ripieno', 'decorare', 'bagna'], ['ricotta', 'cedro', 'liquore'], ['zucchero', 'canditi', 'acqua'], ['vaniglia', 'glassa', 'limone']].flatMap((r, i) => r.map((t, k) => B(t, k * 330, 40 + i * 30, 200))), ...Array.from({ length: 14 }, (_, i) => B('riga lunga di preparazione numero ' + i, 0, 190 + i * 30, 900))]);
+ok(/ripieno\nricotta\nzucchero\nvaniglia\ndecorare/.test(tx) && tx.indexOf('limone') < tx.indexOf('numero 0'), 'tre colonne solo a metà pagina: si leggono una per una');
 console.log(fail ? fail + ' prove fallite' : 'Tutte le prove passate'); process.exit(fail ? 1 : 0);
