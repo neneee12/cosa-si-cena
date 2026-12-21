@@ -24,3 +24,7 @@ I dati restano nel browser (`localStorage`, chiavi `cosasicena.v1` e `cosasicena
 ## Ricette dai video di YouTube
 
 Il servizio `supabase/functions/leggi-ricetta` chiede titolo e descrizione del video al servizio ufficiale di Google (YouTube Data API v3, gratis) e, se la descrizione collega la ricetta scritta, legge quella. Serve il segreto `YOUTUBE_API_KEY` nelle Edge Function di Supabase: la chiave non va mai scritta nel codice né nella pagina. Prove: `node test/test-youtube.js` (senza rete).
+
+## Ricette da un video salvato
+
+In "Foto o video" si può scegliere un video dal telefono (al massimo 5 minuti). L'app guarda un fermo immagine ogni secondo e mezzo circa (al massimo 80 in tutto), legge le scritte sullo schermo con lo stesso lettore delle foto e compila la ricetta. Il video non viene caricato da nessuna parte. La voce non viene letta. Quando una dose non è sicura resta in bianco e l'app lo dice. Prova: `node test/test-video-salvato.js`.

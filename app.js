@@ -397,6 +397,64 @@ function ocrMany(files,say,flat){var out=[],err=null;
   return files.reduce(function(pr,f,k){return pr.then(function(){say(k,0);
     return ocrText(f,function(x){say(k,x)},flat).then(function(t){out.push({n:k+1,t:t,c:ocrConf})},function(e){err=e;out.push({n:k+1,t:"",c:0})})})},Promise.resolve())
     .then(function(){if(err&&!out.some(function(x){return x.t}))throw err;return out})}
+/* Ricetta da un video salvato sul telefono: il video non esce dal telefono, si guardano fermi immagine e si leggono le scritte. */
+var MAXVIDEO=300;
+/* Dal fermo immagine: una copia in bianco e nero con le sole scritte bianche, più i riquadri bianchi (con dentro scritte scure o colorate) ritagliati a parte.
+   Si parte dalle macchie quasi bianche: piccole = lettere, rettangoli pieni = riquadri, il resto (piatti, riflessi) si butta. */
+function vSplit(cv){var W=cv.width,H=cv.height,d=cv.getContext("2d").getImageData(0,0,W,H),a=d.data,n=W*H,m=new Uint8Array(n),lab=new Uint8Array(n),st=new Int32Array(n),i,boxes=[];
+  for(i=0;i<n;i++)m[i]=Math.min(a[i*4],a[i*4+1],a[i*4+2])>225?1:0;
+  var seen=new Uint8Array(n);
+  for(i=0;i<n;i++){if(!m[i]||seen[i])continue;var sp=0,ep=0,x0=W,x1=0,y0=H,y1=0;st[ep++]=i;seen[i]=1;
+    while(sp<ep){var p=st[sp++],x=p%W,y=(p/W)|0;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
+      if(x>0&&m[p-1]&&!seen[p-1]){seen[p-1]=1;st[ep++]=p-1}if(x<W-1&&m[p+1]&&!seen[p+1]){seen[p+1]=1;st[ep++]=p+1}if(y>0&&m[p-W]&&!seen[p-W]){seen[p-W]=1;st[ep++]=p-W}if(y<H-1&&m[p+W]&&!seen[p+W]){seen[p+W]=1;st[ep++]=p+W}}
+    var w=x1-x0+1,h=y1-y0+1;if(ep<10)continue;
+    if(w>W*.07&&h>H*.02&&h<H*.4&&ep>w*h*.4){var o=0,t=0,k,q=Math.max(2,Math.round(h*.06));for(k=x0+q*2;k<=x1-q*2;k++){t+=2;o+=m[(y0+q)*W+k]+m[(y1-q)*W+k]}for(k=y0+q*2;k<=y1-q*2;k++){t+=2;o+=m[k*W+x0+q]+m[k*W+x1-q]}
+      if(o>t*.88){boxes.push({x:x0+q,y:y0+q,w:w-q*2,h:h-q*2});continue}}
+    if(h>H*.09||w>W*.5||h<4)continue;
+    for(k=0;k<ep;k++)lab[st[k]]=1}
+  var c=document.createElement("canvas");c.width=W;c.height=H;var g=c.getContext("2d"),e=g.createImageData(W,H),b=e.data;for(i=0;i<n;i++){b[i*4]=b[i*4+1]=b[i*4+2]=lab[i]?0:255;b[i*4+3]=255}g.putImageData(e,0,0);
+  return{white:c,boxes:boxes.sort(function(p,q){return q.w*q.h-p.w*p.h}).slice(0,6).map(function(r){var z=r.h<120?2:1,M=20,k=document.createElement("canvas");k.width=r.w*z+M*2;k.height=r.h*z+M*2;var kg=k.getContext("2d");kg.fillStyle="#fff";kg.fillRect(0,0,k.width,k.height);kg.drawImage(cv,r.x,r.y,r.w,r.h,M,M,r.w*z,r.h*z);
+    var kd=kg.getImageData(0,0,k.width,k.height),q=kd.data;for(var j=0;j<q.length;j+=4)q[j]=q[j+1]=q[j+2]=Math.min(q[j],q[j+1],q[j+2]);kg.putImageData(kd,0,0);return{c:k,x:r.x,y:r.y,z:z,M:M}})}}
+function frameLines(cv){var nat=nativeOcr();
+  if(nat)return nat.leggi({image:cv.toDataURL("image/jpeg",.85).split(",")[1]}).then(function(r){return(r&&r.lines||[]).map(function(l){return{t:String(l.text||""),c:typeof r.confidence==="number"?r.confidence:90,x0:+l.x*cv.width,y0:+l.y*cv.height,x1:(+l.x+ +l.w)*cv.width,y1:(+l.y+ +l.h)*cv.height}}).filter(function(l){return l.t.trim()})});
+  var min=cv.width*.018;
+  function pass(img,psm,x,y,z,box){return ocrW.then(function(w){return Promise.resolve(w.setParameters({tessedit_pageseg_mode:psm})).then(function(){return w.recognize(img,{},{text:true,blocks:true})})}).then(function(r){var out=[];
+    (r&&r.data&&r.data.blocks||[]).forEach(function(b){(b.paragraphs||[]).forEach(function(p){(p.lines||[]).forEach(function(l){
+      var ws=(l.words||[]).filter(function(x){var t=x.text.trim();return/[a-zà-ù\d½¼¾]/i.test(t)&&(x.confidence>=60||(/^\d/.test(t)&&x.confidence>=(box?10:30))||/^q\.?b\.?$/i.test(t))&&(t.length>1||/[\dèeoagl]/i.test(t))});if(!ws.length)return;
+      var t=ws.map(function(x){return x.text.trim()}).join(" ");if(!/[a-zà-ù]{3}/i.test(t)&&!/\d/.test(t)&&!/^q/i.test(t))return;
+      var y0=1e9,y1=0,c=0;ws.forEach(function(x){y0=Math.min(y0,x.bbox.y0);y1=Math.max(y1,x.bbox.y1);c+=x.confidence});if((y1-y0)/z<min)return;
+      if(box&&/^\d{1,4}[89]$/.test(t)&&vTail(img,{x0:ws[0].bbox.x0,x1:ws[0].bbox.x1,y0:y0,y1:y1}))t=t.slice(0,-1)+" g";
+      else if(!/[a-zà-ù]{3}/i.test(t)&&c/ws.length<(box?30:75))return;
+      out.push({t:t,c:c/ws.length,x0:x+ws[0].bbox.x0/z,x1:x+ws[ws.length-1].bbox.x1/z,y0:y+y0/z,y1:y+y1/z})})})});return out})}
+  var S=vSplit(cv);
+  return S.boxes.reduce(function(p,b){return p.then(function(o){var one=function(){return pass(b.c,"6",b.x-b.M/b.z,b.y-b.M/b.z,b.z,true)};
+    /* Scritte cortissime ("70g") a volte sfuggono: secondo tentativo in bianco e nero netto. */
+    return one().then(function(l){if(l.length)return l;var g=b.c.getContext("2d"),d=g.getImageData(0,0,b.c.width,b.c.height),q=d.data;for(var j=0;j<q.length;j+=4)q[j]=q[j+1]=q[j+2]=q[j]>185?255:0;g.putImageData(d,0,0);return one()}).then(function(l){return o.concat(l)})})},pass(S.white,"6",0,0,1))}
+/* "70g" letto "708": la g scende sotto la riga dei numeri, l'8 no. Si guarda dove finisce l'ultimo segno. */
+function vTail(cv,b){var x=Math.max(0,b.x0),w=b.x1-x,y=Math.max(0,b.y0-4),h=Math.min(cv.height,b.y1+Math.round((b.y1-b.y0)*.4))-y;if(w<8||h<8)return false;var d=cv.getContext("2d").getImageData(x,y,w,h).data,cols=[],i,j;
+  for(i=0;i<w;i++){var lo=-1;for(j=0;j<h;j++)if(d[(j*w+i)*4]<150)lo=j;cols.push(lo)}
+  var seg=[],cur=null;cols.forEach(function(c){if(c<0){cur=null;return}if(!cur){cur={lo:c,n:0};seg.push(cur)}cur.lo=Math.max(cur.lo,c);cur.n++});seg=seg.filter(function(s){return s.n>3});
+  return seg.length>1&&seg[seg.length-1].lo-seg[0].lo>(b.y1-b.y0)*.12}
+function readVideoFile(file,say,alive){var v=document.createElement("video"),url=URL.createObjectURL(file);v.muted=true;v.playsInline=true;v.setAttribute("playsinline","");v.preload="auto";
+  function on(ev,ms){return new Promise(function(ok,no){var t=setTimeout(function(){off();no(new Error("Il video non si apre. Prova a salvarlo di nuovo in Foto."))},ms);function off(){clearTimeout(t);v.removeEventListener(ev,y);v.removeEventListener("error",n)}function y(){off();ok()}function n(){off();no(new Error("Questo video non si apre su questo dispositivo."))}v.addEventListener(ev,y);v.addEventListener("error",n)})}
+  var ready=on("loadeddata",20000);v.src=url;v.load();
+  /* iPhone: senza un avvio il primo fotogramma resta nero. */
+  try{var pl=v.play();if(pl&&pl.then)pl.then(function(){v.pause()},function(){})}catch(e){}
+  var prep=nativeOcr()?null:(ocrWarm(),loadScript(absUrl("vendor/ocr/tesseract.min.js")).then(function(){if(!ocrW)ocrWarm();return ocrW}));
+  return Promise.all([ready,prep]).then(function(){v.pause();
+    /* Alcune registrazioni non dicono quanto durano: si salta in fondo e lo si scopre. */
+    if(v.duration===Infinity){var e=on("seeked",8000);v.currentTime=1e7;return e}}).then(function(){var D=isFinite(v.duration)?v.duration:v.currentTime;if(!(D>0)||D>1e6||!v.videoWidth)throw new Error("Questo video non si apre su questo dispositivo.");
+    if(D>MAXVIDEO)throw new Error("Il video dura più di 5 minuti: prova con uno più corto.");
+    var step=Math.max(1.5,D/80),T=[],fr=[];for(var t=Math.min(.6,D/2);t<D;t+=step)T.push(t);
+    var k=Math.min(1,1000/v.videoWidth),cv=document.createElement("canvas");if(v.videoWidth<700)k=800/v.videoWidth;cv.width=Math.round(v.videoWidth*k);cv.height=Math.round(v.videoHeight*k);
+    return T.reduce(function(p,t,i){return p.then(function(){if(alive&&!alive())throw new Error("stop");say(Math.round(i/T.length*100));
+      var s=on("seeked",8000);v.currentTime=t;return s.then(function(){return new Promise(function(r){setTimeout(r,30)})}).then(function(){cv.getContext("2d").drawImage(v,0,0,cv.width,cv.height);return frameLines(cv)}).then(function(l){fr.push(l)})})},Promise.resolve()).then(function(){return fr})})
+  .then(function(fr){done();return fr},function(e){done();throw e});
+  function done(){v.removeAttribute("src");v.load();URL.revokeObjectURL(url)}}
+function importVideo(file){var run=++ocrRun,st=function(t){var s=$("#impst");if(s&&run===ocrRun)s.textContent=t};st("Apro il video...");
+  return readVideoFile(file,function(p){st("Leggo le scritte del video... "+p+"%")},function(){return run===ocrRun&&!!$("#impc")}).then(function(fr){if(run!==ocrRun)return;var F=$('form[data-form="recipe"]');if(!F)return;
+    var r=videoRecipe(fr);if(!r||!(r.d.ingredienti||r.d.passi)){st("In questo video non vedo scritte da leggere. Se la ricetta è nella didascalia, fai uno screenshot e scegli la foto qui sopra.");return}
+    fillFrom(F,r.d);impDone(r.d.nome?"Ricetta letta dal video: "+r.d.nome:"Ricetta letta dal video: scrivi tu il nome",r.notes)}).catch(function(e){if(e.message!=="stop")st(e.message||"Non riesco a leggere il video.")})}
 function fotoSay(what,n){return function(k,x){return what+(n>1?" "+(k+1)+" di "+n:"")+"..."+(x?" "+Math.round(x*100)+"%":"")}}
 function fotoSkip(a){var m=a.map(function(x){return x.n});return!m.length?"":m.length===1?"La foto "+m[0]+" non si legge bene: l'ho saltata.":"Le foto "+m.slice(0,-1).join(", ")+" e "+m[m.length-1]+" non si leggono bene: le ho saltate."}
 var LIVETXT="Per la scrittura a mano usa l'iPhone: tocca la casella qui sotto e scegli “Scansiona testo”, oppure apri la foto in Foto, tieni premuto sul testo e copialo qui.";
@@ -1031,10 +1089,10 @@ function parseSteps(txt){return txt.split(/\n/).map(function(l){return l.trim()}
 var SAMPLE=null,SAMPLE_IMG="";
 function impBox(){var nat=nativeOcr();
   return'<div class="card stack impc" id="impc" data-tab="link"><h3 style="margin:0">Importa una ricetta</h3>'+
-    seg("imptab",[["link","Da un sito"],["foto","Da una foto"],["testo","Da un testo"]],"link").replace('class="seg"','class="seg wide"')+
+    seg("imptab",[["link","Da un sito"],["foto","Foto o video"],["testo","Da un testo"]],"link").replace('class="seg"','class="seg wide"')+
     '<div class="imp-p stack" data-p="link"><p class="hint" style="margin:0">Incolla il link di una ricetta (GialloZafferano, un blog, il Cucchiaio...) o di un video di YouTube: leggo nome, ingredienti e passi.</p><div class="row"><input type="url" id="implink" inputmode="url" autocapitalize="off" placeholder="https://..." style="flex:1;min-width:0"><button type="button" class="btn p" data-act="implink">Leggi</button></div></div>'+
-    '<div class="imp-p stack" data-p="foto"><p class="hint" style="margin:0">'+(nat?"Un libro, uno screenshot o il quaderno scritto a mano: legge l\'iPhone, gratis e in un attimo.":"Un libro, una rivista, uno screenshot: leggo il testo stampato, sul telefono e gratis.")+' Se la ricetta sta su più pagine, scegli tutte le foto insieme.</p><label class="btn p" style="cursor:pointer">Scegli o scatta le foto<input type="file" id="impocr" accept="image/*" multiple style="display:none"></label>'+(nat?"":'<button type="button" class="btn" data-act="scanhint">Scritta a mano? Scansiona con l\'iPhone</button>')+'</div>'+
-    '<div class="imp-p stack" data-p="testo"><p class="hint" style="margin:0">Da un messaggio o da un sito: copia il testo e incollalo qui. Dall’app di Instagram la didascalia non si copia: fai uno screenshot e aprilo in “Da una foto”. Riconosco da solo ingredienti e passi.</p><textarea id="imp" rows="5" placeholder="Incolla qui il testo della ricetta"></textarea><div class="row"><button type="button" class="btn p" data-act="importfree">Compila</button></div>'+(SAMPLE?'<details><summary class="small muted" style="cursor:pointer;min-height:36px">Testo disordinato o solo uno screenshot?</summary><div class="stack" style="margin-top:8px"><p class="hint" style="margin:0">Claude legge meglio i testi confusi e le immagini, ma usa il tuo utilizzo di Claude.</p>'+(SAMPLE_IMG?'<label class="f">Screenshot (facoltativo)<input type="file" id="impf" accept="'+esc(SAMPLE_IMG)+'"></label>':"")+'<div class="row"><button type="button" class="btn" data-act="import">Compila con Claude</button></div></div></details>':"")+'</div>'+
+    '<div class="imp-p stack" data-p="foto"><p class="hint" style="margin:0">'+(nat?"Un libro, uno screenshot o il quaderno scritto a mano: legge l\'iPhone, gratis e in un attimo.":"Un libro, una rivista, uno screenshot: leggo il testo stampato, sul telefono e gratis.")+' Se la ricetta sta su più pagine, scegli tutte le foto insieme.</p><label class="btn p" style="cursor:pointer">Scegli o scatta le foto<input type="file" id="impocr" accept="image/*" multiple style="display:none"></label><label class="btn" style="cursor:pointer">Scegli un video salvato<input type="file" id="impvid" accept="video/*" style="display:none"></label><p class="hint" style="margin:0">Dal video leggo le scritte che compaiono sullo schermo, non la voce. Il video resta sul telefono.</p>'+(nat?"":'<button type="button" class="btn" data-act="scanhint">Scritta a mano? Scansiona con l\'iPhone</button>')+'</div>'+
+    '<div class="imp-p stack" data-p="testo"><p class="hint" style="margin:0">Da un messaggio o da un sito: copia il testo e incollalo qui. Dall’app di Instagram la didascalia non si copia: fai uno screenshot e aprilo in “Foto o video”. Riconosco da solo ingredienti e passi.</p><textarea id="imp" rows="5" placeholder="Incolla qui il testo della ricetta"></textarea><div class="row"><button type="button" class="btn p" data-act="importfree">Compila</button></div>'+(SAMPLE?'<details><summary class="small muted" style="cursor:pointer;min-height:36px">Testo disordinato o solo uno screenshot?</summary><div class="stack" style="margin-top:8px"><p class="hint" style="margin:0">Claude legge meglio i testi confusi e le immagini, ma usa il tuo utilizzo di Claude.</p>'+(SAMPLE_IMG?'<label class="f">Screenshot (facoltativo)<input type="file" id="impf" accept="'+esc(SAMPLE_IMG)+'"></label>':"")+'<div class="row"><button type="button" class="btn" data-act="import">Compila con Claude</button></div></div></details>':"")+'</div>'+
     '<p id="impst" class="impst" role="status"></p><div id="impok" class="impok"></div></div>'}
 var impExtra="";
 function impTab(t){var c=$("#impc");if(!c)return;c.classList.remove("done");c.dataset.tab=t;c.querySelectorAll('[data-act="imptab"]').forEach(function(b){b.setAttribute("aria-pressed",String(b.dataset.v===t))})}
@@ -1352,6 +1410,49 @@ function fromVideo(d){
   var r=parseText((videoTitle(d.name)||"Ricetta")+"\n"+L.join("\n"));r.d.nome=videoTitle(d.name)||r.d.nome;
   var q=r.d.ingredienti.split("\n").filter(function(x){return/^\d/.test(x)}).length;
   if(!r.d.ingredienti||(i0<0&&q<3))return null;
+  return r}
+/* Scritte lette dai fotogrammi di un video salvato. fr = un elenco di righe per fotogramma: {t testo, c sicurezza, x0,y0,x1,y1}.
+   La stessa scritta resta a schermo per più fotogrammi: si tiene la lettura più frequente. Le dosi illeggibili non si inventano. */
+var VDOSE=/^(\d+(?:[.,\/]\d+)?|½|¼|¾)\s*(g|gr|kg|ml|cl|l)?$|^q\.?\s?b\.?$/i;
+function vDose(t){t=String(t).trim().replace(/^[^\d½¼¾qQ]+/,"").replace(/[^\wà-ù½¼¾.]+$/i,"").replace(/^(\d+)\s*m(?:m[il1]|i|1|\|)$/i,"$1 ml").replace(/^(\d+)\s*(?:9|q)$/,function(m,a){return/0$/.test(a)?a+" g":m}).replace(/^qb\.?$/i,"q.b.");
+  /* "708" può essere "70g": senza misura è ambiguo, meglio lasciarla in bianco. */
+  if(/^\d+$/.test(t)&&Number(t)>12||!VDOSE.test(t))return"";return t.replace(/^(\d+(?:[.,\/]\d+)?)\s*([a-z]+)$/i,"$1 $2").toLowerCase()}
+function vKey(t){return t.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g,"")}
+function vNear(a,b){if(a===b)return true;var n=Math.max(a.length,b.length);if(n<5||Math.abs(a.length-b.length)>n*.25)return false;if(a.replace(/\D/g,"")!==b.replace(/\D/g,""))return false;
+  var p=[],i,j;for(j=0;j<=b.length;j++)p[j]=j;for(i=1;i<=a.length;i++){var d=p[0];p[0]=i;for(j=1;j<=b.length;j++){var k=p[j];p[j]=Math.min(p[j]+1,p[j-1]+1,d+(a[i-1]===b[j-1]?0:1));d=k}}return p[b.length]<=n*.2}
+var VIMP=/^(?:(?:e|poi|ora|adesso|infine|quindi)\s+)?(?:cuoci|sciogli|unisci|aggiungi|mescola|taglia|trita|versa|scola|manteca|inforna|soffriggi|rosola|sfuma|impasta|stendi|lascia|fai|metti|copri|condisci|servi|sbatti|frulla|bolli|lessa|grattugia|spolvera|farcisci|arrotola|griglia|salta|monta|incorpora|disponi|togli|gira|schiaccia|lava|sbuccia|affetta|marina|friggi|decora|guarnisci|completa|riempi|chiudi|piega|prepara|tosta|scalda)\b/i;
+function vTop(v){return Object.keys(v).sort(function(a,b){return v[b]-v[a]})[0]||""}
+function videoRecipe(fr){var G=[],N=fr.length;
+  fr.forEach(function(ls,f){
+    var used=[],rows=ls.slice().sort(function(a,b){return a.y0-b.y0}).map(function(l){return{t:l.t.trim(),c:l.c,x0:l.x0,x1:l.x1,y0:l.y0,y1:l.y1,h:l.y1-l.y0,q:""}});
+    /* La dose sta da sola in un riquadro sopra o accanto al nome: si riattacca al nome più vicino. */
+    rows.forEach(function(d){if(!VDOSE.test(d.t)&&!/^\d{2,}\S{0,3}$/.test(d.t)&&!vDose(d.t))return;d.dose=true;var best=null,bd=9e9;
+      rows.forEach(function(r){if(r===d||r.dose||!/[a-zà-ù]{3}/i.test(r.t)||/^\d/.test(r.t))return;var g=r.y0-d.y1,al=Math.abs(r.x0-d.x0),side=Math.abs((r.y0+r.y1)-(d.y0+d.y1))/2<d.h*.6&&(r.x0-d.x1<d.h*2&&d.x0-r.x1<d.h*2);
+        if(!side&&(g<-d.h*.4||g>d.h*1.6||(al>d.h*2.5&&Math.abs((r.x0+r.x1)-(d.x0+d.x1))/2>d.h*2)))return;var x=Math.abs(g)+al*.2;if(x<bd){bd=x;best=r}});
+      if(best){if(vDose(d.t))best.q=vDose(d.t);else best.bad=true}});
+    rows=rows.filter(function(r){return!r.dose});
+    var out=[];rows.forEach(function(r){var p=out[out.length-1];
+      if(p&&!p.q&&!r.q&&r.y0-p.y1<r.h*.9&&r.y0>p.y0&&r.x0<p.x1&&r.x1>p.x0&&!/^[\d½¼¾]/.test(r.t)&&!/[.!?:]$/.test(p.t)&&(/^[a-zà-ù]/.test(r.t)&&!/^[\d½¼¾]\D*[a-zà-ù]{4,}$/.test(p.t)&&(!/^[a-zà-ù]/.test(p.t)||p.t.split(" ").length>2)||/^(di|del|al|allo|alla|ai|con|per|e|in|nel|nella|da)\b/i.test(r.t))){p.t+=" "+r.t;p.y1=r.y1;p.x1=Math.max(p.x1,r.x1);p.c=Math.min(p.c,r.c);return}
+      out.push(r)});
+    out.forEach(function(r){var k=vKey(r.t);if(k.length<3)return;
+      var g=G.filter(function(g){return used.indexOf(g)<0&&f-g.last<=8&&(vNear(g.k,k)||(Math.min(g.k.length,k.length)>5&&f-g.last<3&&(g.k.indexOf(k)===0||k.indexOf(g.k)===0)))})[0]||G.filter(function(g){return used.indexOf(g)<0&&g.k===k})[0];
+      if(!g){g={k:k,v:{},q:{},n:0,c:0,f:f,bad:false};G.push(g)}used.push(g);g.last=f;g.n++;g.v[r.t]=(g.v[r.t]||0)+r.c/100+r.t.length/50;g.c=Math.max(g.c,r.c);if(r.q)g.q[r.q]=(g.q[r.q]||0)+1;if(r.bad)g.bad=true;
+      var t=vTop(g.v);g.k=vKey(t)})});
+  var name="",ing=[],steps=[],miss=[];
+  G=G.filter(function(g){g.t=vTop(g.v).replace(/^[^\wÀ-ÿ½¼¾]+|[\s|_~=«»<>*•\-]+$/g,"");g.dose=vTop(g.q);return(g.n>1&&g.c>=70)||g.c>=85});
+  G.forEach(function(g){
+    /* Il marchio del canale resta fisso per tutto il video. */
+    if(N>5&&g.n>N*.4){if(!name&&g.t.split(/\s+/).length>1&&!/[@]|\.(it|com)/.test(g.t))name=g.t;return}
+    if(/^@|\b(www|seguimi|iscriviti|link in bio|follow)\b|\.(it|com)\b/i.test(g.t)||INVITO.test(g.t))return;
+    var w=g.t.split(/\s+/).length,act=VERB.test(g.t)||VIMP.test(g.t)||/^(a|lo|la|le|li|poi|ora|adesso|infine|quindi)?\s*[a-zà-ù]+(iamo|ate|ete|ite)\b/i.test(g.t),qty=/^[\d½¼¾]/.test(g.t)||/\bq\.?\s?b\.?$/i.test(g.t);
+    if(!name&&!g.dose&&!g.bad&&!qty&&!act&&w>1&&w<9&&g.f<=Math.max(2,N*.2)&&!ing.length){name=g.t;return}
+    if(g.dose||g.bad||(qty&&w<9&&!/^\d+\s*(min|or[ae]|gradi|°)/i.test(g.t))){ing.push((g.dose&&g.dose!=="q.b."?g.dose+" ":"")+g.t.toLowerCase()+(g.dose==="q.b."?" q.b.":""));if(!g.dose&&!qty)miss.push(g.t.toLowerCase());return}
+    if(act||w>4||/^\d+\s*(min|or[ae]|gradi|°)/i.test(g.t)){steps.push(g.t.charAt(0).toUpperCase()+(g.t===g.t.toUpperCase()?g.t.slice(1).toLowerCase():g.t.slice(1)));return}
+    if(g.n>1||g.c>=90){ing.push(g.t.toLowerCase());miss.push(g.t.toLowerCase())}});
+  if(!ing.length&&!steps.length)return null;
+  var r=parseText("Ricetta dal video\nIngredienti\n"+ing.join("\n")+(steps.length?"\nPreparazione\n"+steps.join("\n"):""));
+  r.d.nome=name?cleanTitle(name===name.toUpperCase()?name.charAt(0)+name.slice(1).toLowerCase():name):"";
+  r.notes=[miss.length?"Dose da scrivere a mano: "+miss.join(", ")+".":"","Le dosi lette dal video possono essere sbagliate: ricontrollale."].filter(Boolean).concat(steps.length?[]:["Nel video non ho visto scritti i passi: aggiungili tu, o importa la didascalia."]).concat(r.notes);
   return r}
 /*PARSER-END*/
 function fillFrom(F,d){
@@ -1738,6 +1839,7 @@ document.addEventListener("change",function(e){
     resizeImage(ff,function(d){if(!ov||ov.type!=="rate")return;if(d){ov.photo=d;renderOv()}else toast("Non riesco a leggere questa foto.")});return}
   if(e.target&&e.target.id==="rcphoto"&&e.target.files&&e.target.files[0]&&ov&&ov.type==="recipe"){var fr2=e.target.files[0],prid=e.target.dataset.rid;e.target.value="";
     resizeImage(fr2,function(d){if(!d){toast("Non riesco a leggere questa foto.");return}if(!photoSet("r:"+prid,d))toast("La foto non entra: spazio finito su questo dispositivo.");touch();if(ov&&ov.type==="recipe")renderOv();renderMain()});return}
+  if(e.target&&e.target.id==="impvid"&&e.target.files&&e.target.files[0]){var vf=e.target.files[0];e.target.value="";importVideo(vf);return}
   if(e.target&&e.target.id==="impocr"&&e.target.files&&e.target.files[0]){var fo=[].slice.call(e.target.files),over=fo.length>MAXFOTO,run=++ocrRun,lab;fo=fo.slice(0,MAXFOTO);lab=fotoSay("Leggo la foto",fo.length);e.target.value="";
     var isay=function(t){var s1=$("#impst");if(s1&&run===ocrRun)s1.textContent=t};
     isay(ocrReady()?lab(0,0):"Preparo il lettore (la prima volta scarica circa 6 MB, poi resta sul telefono)...");
@@ -1775,7 +1877,7 @@ document.addEventListener("change",function(e){
   if(e.target&&e.target.id==="bkfile"&&e.target.files&&e.target.files[0]){var fr=new FileReader();fr.onload=function(){bkApply(String(fr.result))};fr.readAsText(e.target.files[0]);e.target.value=""}});
 document.addEventListener("toggle",function(e){if(e.target&&e.target.id==="plist")priceOpen=e.target.open;if(e.target&&e.target.id==="aisl")aislOpen=e.target.open},true);
 document.addEventListener("click",function(e){
-  var lb=e.target.closest&&e.target.closest("label");if(lb&&lb.querySelector("#impocr,#frrcpt,#frprod"))ocrWarm();
+  var lb=e.target.closest&&e.target.closest("label");if(lb&&lb.querySelector("#impocr,#impvid,#frrcpt,#frprod"))ocrWarm();
   var el=e.target.closest("[data-act]");if(!el)return;
   if(el.dataset.bd&&e.target!==el)return;
   var a=el.dataset.act,v=el.dataset.v,i=el.dataset.i!=null?Number(el.dataset.i):null,w=state.week;
