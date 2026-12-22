@@ -49,7 +49,7 @@ const ean = code => { const c = document.createElement('canvas'); c.width = 900;
   await q([P2, P1, P3]); await p.setInputFiles('#impocr', await files(0, 0, 0)); await p.waitForSelector('#impc.done');
   let f = await form(); ok(f.n === 'Torta di pere' && f.i.split('\n').length === 3 && f.s.split('\n').length === 3, 'ricetta in tre foto: una sola ricetta con nome, 3 ingredienti e 3 passi');
   ok((await p.evaluate(() => window.__st)).join('|') === 'Leggo la foto 1 di 3... 30%|Leggo la foto 2 di 3... 30%|Leggo la foto 3 di 3... 30%', 'dice a che foto è arrivato'); await shot('ricetta-fatta');
-  await again(); await q([P1, 'ERR', P2]); await p.setInputFiles('#impocr', await files(0, 0, 0)); await p.waitForSelector('#impc.done');
+  await again(); await q([P1, 'ERR', 'ERR', P2]); await p.setInputFiles('#impocr', await files(0, 0, 0)); await p.waitForSelector('#impc.done');
   ok(/La foto 2 non si legge bene: l'ho saltata/.test(await p.textContent('#impok')) && /200 g farina/.test((await form()).i), 'una foto rovinata si salta, le altre si leggono, e lo dice');
   await again(); await q(Array(9).fill(P1)); await p.setInputFiles('#impocr', await files(...Array(9).fill(0))); await p.waitForSelector('#impc.done');
   ok(/al massimo 8 foto/.test(await p.textContent('#impok')) && await p.evaluate(() => window.__q.length) === 1, 'più di 8 foto: legge le prime 8 e lo dice');

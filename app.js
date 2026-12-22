@@ -310,14 +310,30 @@ function photoFetch(ck,key,owner){
 function absUrl(p){return new URL(p,location.href).href}
 var loaded={};
 function loadScript(src){return loaded[src]||(loaded[src]=new Promise(function(ok,ko){var sc=document.createElement("script");sc.src=src;sc.onload=function(){ok()};sc.onerror=function(){delete loaded[src];ko(new Error("Non riesco a caricare il lettore: serve la rete la prima volta."))};document.head.appendChild(sc)}))}
-function shrinkTo(file,max){return new Promise(function(ok,ko){var fr=new FileReader();fr.onerror=function(){ko(new Error("Non riesco a leggere questa foto."))};
-  fr.onload=function(){var im=new Image();im.onerror=function(){ko(new Error("Non riesco a leggere questa foto."))};
-    im.onload=function(){var sc=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.max(1,Math.round(im.width*sc));c.height=Math.max(1,Math.round(im.height*sc));
-      c.getContext("2d").drawImage(im,0,0,c.width,c.height);ok(c)};im.src=String(fr.result)};fr.readAsDataURL(file)})}
+/* Apre la foto rimpicciolita. Prima col collegamento diretto al file (poca memoria), poi rileggendolo intero, e un'ultima volta dopo una pausa:
+   l'iPhone a volte rifiuta il primo tentativo quando la foto arriva da iCloud o la memoria è piena. */
+function shrinkTo(file,max){
+  function draw(src){return new Promise(function(ok,ko){var im=new Image();im.onerror=function(){ko(new Error("foto non apribile"))};
+    im.onload=function(){try{var sc=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.max(1,Math.round(im.width*sc));c.height=Math.max(1,Math.round(im.height*sc));
+      var g=c.getContext("2d");if(!g||!im.width)throw new Error("memoria piena");g.drawImage(im,0,0,c.width,c.height);ok(c)}catch(e){ko(e)}};im.src=src})}
+  function direct(){var u=URL.createObjectURL(file),end=function(){URL.revokeObjectURL(u)};return draw(u).then(function(c){end();return c},function(e){end();throw e})}
+  function whole(){return new Promise(function(ok,ko){var fr=new FileReader();fr.onerror=function(){ko(fr.error||new Error("file non leggibile"))};fr.onload=function(){ok(String(fr.result))};fr.readAsDataURL(file)}).then(draw)}
+  return direct().catch(whole).catch(function(){return new Promise(function(r){setTimeout(r,600)}).then(whole)}).catch(function(e){try{console.warn("foto",e)}catch(z){}
+    throw new Error("Non riesco ad aprire questa foto. Se è su iCloud aprila prima nell'app Foto, aspetta che si carichi e riprova.")})}
+/* Safari tiene in memoria le copie delle foto finché non si svuotano: dopo qualche lettura non ne crea più. */
+function freeCanvas(c){if(c){c.width=0;c.height=0}}
 var ocrW=null,ocrProg=null;
 /* Nell'app iPhone il testo lo legge Apple Vision (plugin nativo LeggiTesto): veloce, gratis, anche scritto a mano. Sul sito resta tesseract. */
 function nativeOcr(){try{var C=window.Capacitor;return C&&C.isNativePlatform&&C.isNativePlatform()&&C.isPluginAvailable&&C.isPluginAvailable("LeggiTesto")&&C.Plugins&&C.Plugins.LeggiTesto||null}catch(e){return null}}
 function ocrReady(){return!!ocrW||!!nativeOcr()}
+/* Apple Vision non dà una vera percentuale: ogni riga vale 30, 50 o 100, e 50 è normale anche su un testo letto benissimo.
+   Se la media è bassa si guarda il testo: se è fatto di parole vere e quantità, la lettura è buona. */
+function wordy(t){var w=String(t||"").split(/\s+/).filter(function(x){return/[a-zà-ù0-9½¼¾]/i.test(x)}),all=String(t||"").split(/\s+/).filter(Boolean).length,
+    good=w.filter(function(x){var y=x.toLowerCase().replace(/^[^a-zà-ù0-9½¼¾]+|[^a-zà-ù0-9½¼¾]+$/g,"");return/^[a-zà-ù'’]{2,}$/.test(y)&&/[aeiouyà-ù]/.test(y)&&!/(.)\1\1|[bcdfghjklmnpqrstvwxz]{5}/.test(y)||/^[\d½¼¾][\d.,\/x½¼¾-]*(g|gr|kg|ml|cl|dl|l|°|°c|h|min)?$/.test(y)});
+  return good.length>=3&&good.length>=all*.65}
+/* Una chiamata al lettore dell'iPhone, con un tempo massimo: se non risponde l'app non resta ferma su "Leggo la foto". */
+function natRead(nat,cv,q){return new Promise(function(ok,ko){var t=setTimeout(function(){var e=new Error("Il lettore dell'iPhone non risponde. Chiudi e riapri l'app, poi riprova.");e.slow=true;ko(e)},25000);
+  nat.leggi({image:cv.toDataURL("image/jpeg",q).split(",")[1]}).then(function(r){clearTimeout(t);ok(r||{})},function(e){clearTimeout(t);ko(e)})})}
 /* Il lettore si prepara mentre scegli la foto, così quando arriva è già pronto. */
 function ocrWarm(){if(ocrW||nativeOcr())return;loadScript(absUrl("vendor/ocr/tesseract.min.js")).then(function(){if(!ocrW)ocrW=Tesseract.createWorker("ita",1,{workerPath:absUrl("vendor/ocr/worker.min.js"),corePath:absUrl("vendor/ocr/"),langPath:absUrl("vendor/ocr"),
   logger:function(m){if(ocrProg&&m&&m.status==="recognizing text")ocrProg(m.progress||0)}}).catch(function(e){ocrW=null;throw e})}).catch(function(){})}
@@ -377,24 +393,35 @@ function tessLines(d){var ls=[],bl=[],sl=[],hs=[];
    Se la foto si legge male prova anche girata di lato e tiene la lettura migliore. */
 function ocrText(file,onp,flat){ocrProg=onp||null;var nat=nativeOcr();
   function once(cv){
-    if(nat)return nat.leggi({image:cv.toDataURL("image/jpeg",.9).split(",")[1]}).then(function(r){
+    if(nat)return natRead(nat,cv,.9).then(function(r){
       var c=r&&typeof r.confidence==="number"?r.confidence:100,t=String(r&&r.text||"");
       if(r&&Array.isArray(r.lines)&&r.lines.length){var lt=layoutText(r.lines.map(function(l){return{t:String(l.text||""),x0:+l.x,y0:+l.y,x1:+l.x+(+l.w),y1:+l.y+(+l.h)}}),flat);if(lt)t=lt}
+      if(c<55&&wordy(t))c=60;
+      /* Righe più alte che larghe: la pagina è di lato, va girata anche se le parole si leggono. */
+      var L=(r.lines||[]).filter(function(l){return String(l.text||"").length>5});
+      if(L.length>2&&L.filter(function(l){return l.h*cv.height>l.w*cv.width*1.5}).length>L.length*.6)c=Math.min(c,50);
       return{c:c,t:t}});
     return ocrW.then(function(w){return Promise.resolve(w.setParameters?w.setParameters({tessedit_pageseg_mode:flat?"6":"3"}):null).then(function(){return w.recognize(cv,{},{text:true,blocks:true})})}).then(function(r){var d=r&&r.data||{},lt=flat?null:layoutText(tessLines(d));return{c:typeof d.confidence==="number"?d.confidence:100,t:lt||String(d.text||"")}})}
+  function turned(cv,deg){var k=rotCanvas(cv,deg);return once(k).then(function(r){freeCanvas(k);return r},function(e){freeCanvas(k);throw e})}
   function best(cv){return once(cv).then(function(a){if(a.c>=55)return a;
-    return once(rotCanvas(cv,90)).then(function(b){if(b.c>=55&&b.c>a.c)return b;
-      return once(rotCanvas(cv,270)).then(function(c){return[a,b,c].sort(function(x,y){return y.c-x.c})[0]})})})}
+    /* Se girarla non riesce resta la prima lettura; se invece il lettore è bloccato bisogna dirlo. */
+    return turned(cv,90).then(function(b){if(b.c>=55&&b.c>a.c)return b;
+      return turned(cv,270).then(function(c){return[a,b,c].sort(function(x,y){return y.c-x.c})[0]})}).catch(function(e){if(e.slow)throw e;return a})})}
   var prep=nat?shrinkTo(file,2400):loadScript(absUrl("vendor/ocr/tesseract.min.js")).then(function(){
     if(!ocrW)ocrW=Tesseract.createWorker("ita",1,{workerPath:absUrl("vendor/ocr/worker.min.js"),corePath:absUrl("vendor/ocr/"),langPath:absUrl("vendor/ocr"),
       logger:function(m){if(ocrProg&&m&&m.status==="recognizing text")ocrProg(m.progress||0)}}).catch(function(e){ocrW=null;throw e});
     return Promise.all([ocrW,shrinkTo(file,1800)]).then(function(x){return x[1]})});
-  return prep.then(function(cv){if(nat&&onp)onp(.3);return best(cv)}).then(function(r){ocrConf=r.c;if(onp)onp(1);return r.t})}
+  return prep.then(function(cv){if(nat&&onp)onp(.3);
+    /* Se il lettore dell'iPhone rifiuta la foto, si riprova una volta con una copia più piccola. */
+    function done(r){freeCanvas(cv);return r}
+    return best(cv).catch(function(e){freeCanvas(cv);if(!nat||e.slow)throw e;return shrinkTo(file,1400).then(function(k){cv=k;return best(k)})}).then(done,function(e){done();throw e})}).then(function(r){ocrConf=r.c;if(onp)onp(1);return r.t})}
 var ocrConf=100,ocrRun=0,MAXFOTO=8;
 /* Più foto insieme: si leggono una dopo l'altra (in parallelo il telefono si pianta). say(numero, percentuale) aggiorna la scritta.
    Una foto rovinata non ferma le altre: torna con testo vuoto e confidenza 0. */
 function ocrMany(files,say,flat){var out=[],err=null;
-  return files.reduce(function(pr,f,k){return pr.then(function(){say(k,0);
+  return files.reduce(function(pr,f,k){return pr.then(function(){
+    /* Lettore bloccato: inutile aspettarlo di nuovo per ogni foto. */
+    if(err&&err.slow){out.push({n:k+1,t:"",c:0});return}say(k,0);
     return ocrText(f,function(x){say(k,x)},flat).then(function(t){out.push({n:k+1,t:t,c:ocrConf})},function(e){err=e;out.push({n:k+1,t:"",c:0})})})},Promise.resolve())
     .then(function(){if(err&&!out.some(function(x){return x.t}))throw err;return out})}
 /* Ricetta da un video salvato sul telefono: il video non esce dal telefono, si guardano fermi immagine e si leggono le scritte. */
@@ -416,7 +443,7 @@ function vSplit(cv){var W=cv.width,H=cv.height,d=cv.getContext("2d").getImageDat
   return{white:c,boxes:boxes.sort(function(p,q){return q.w*q.h-p.w*p.h}).slice(0,6).map(function(r){var z=r.h<120?2:1,M=20,k=document.createElement("canvas");k.width=r.w*z+M*2;k.height=r.h*z+M*2;var kg=k.getContext("2d");kg.fillStyle="#fff";kg.fillRect(0,0,k.width,k.height);kg.drawImage(cv,r.x,r.y,r.w,r.h,M,M,r.w*z,r.h*z);
     var kd=kg.getImageData(0,0,k.width,k.height),q=kd.data;for(var j=0;j<q.length;j+=4)q[j]=q[j+1]=q[j+2]=Math.min(q[j],q[j+1],q[j+2]);kg.putImageData(kd,0,0);return{c:k,x:r.x,y:r.y,z:z,M:M}})}}
 function frameLines(cv){var nat=nativeOcr();
-  if(nat)return nat.leggi({image:cv.toDataURL("image/jpeg",.85).split(",")[1]}).then(function(r){return(r&&r.lines||[]).map(function(l){return{t:String(l.text||""),c:typeof r.confidence==="number"?r.confidence:90,x0:+l.x*cv.width,y0:+l.y*cv.height,x1:(+l.x+ +l.w)*cv.width,y1:(+l.y+ +l.h)*cv.height}}).filter(function(l){return l.t.trim()})});
+  if(nat)return natRead(nat,cv,.85).then(function(r){var rc=typeof r.confidence==="number"?r.confidence:90;if(rc<72&&wordy((r.lines||[]).map(function(l){return l.text}).join(" ")))rc=72;return(r.lines||[]).map(function(l){return{t:String(l.text||""),c:rc,x0:+l.x*cv.width,y0:+l.y*cv.height,x1:(+l.x+ +l.w)*cv.width,y1:(+l.y+ +l.h)*cv.height}}).filter(function(l){return l.t.trim()})});
   var min=cv.width*.018;
   function pass(img,psm,x,y,z,box){return ocrW.then(function(w){return Promise.resolve(w.setParameters({tessedit_pageseg_mode:psm})).then(function(){return w.recognize(img,{},{text:true,blocks:true})})}).then(function(r){var out=[];
     (r&&r.data&&r.data.blocks||[]).forEach(function(b){(b.paragraphs||[]).forEach(function(p){(p.lines||[]).forEach(function(l){
@@ -456,12 +483,15 @@ function importVideo(file){var run=++ocrRun,st=function(t){var s=$("#impst");if(
     var r=videoRecipe(fr);if(!r||!(r.d.ingredienti||r.d.passi)){st("In questo video non vedo scritte da leggere. Se la ricetta è nella didascalia, fai uno screenshot e scegli la foto qui sopra.");return}
     fillFrom(F,r.d);impDone(r.d.nome?"Ricetta letta dal video: "+r.d.nome:"Ricetta letta dal video: scrivi tu il nome",r.notes)}).catch(function(e){if(e.message!=="stop")st(e.message||"Non riesco a leggere il video.")})}
 function fotoSay(what,n){return function(k,x){return what+(n>1?" "+(k+1)+" di "+n:"")+"..."+(x?" "+Math.round(x*100)+"%":"")}}
+var RETAKE="Rifalla più da vicino, dritta e con più luce, poi riprova.";
 function fotoSkip(a){var m=a.map(function(x){return x.n});return!m.length?"":m.length===1?"La foto "+m[0]+" non si legge bene: l'ho saltata.":"Le foto "+m.slice(0,-1).join(", ")+" e "+m[m.length-1]+" non si leggono bene: le ho saltate."}
 var LIVETXT="Per la scrittura a mano usa l'iPhone: tocca la casella qui sotto e scegli “Scansiona testo”, oppure apri la foto in Foto, tieni premuto sul testo e copialo qui.";
 var bcReady=false;
 function readCode(file){return loadScript(absUrl("vendor/barcode/zxing-reader.js")).then(function(){
     if(!bcReady){ZXingWASM.prepareZXingModule({overrides:{locateFile:function(p,pre){return/\.wasm$/.test(p)?absUrl("vendor/barcode/zxing_reader.wasm"):pre+p}}});bcReady=true}
-    return shrinkTo(file,1600)}).then(function(c){return ZXingWASM.readBarcodes(c.getContext("2d").getImageData(0,0,c.width,c.height),{formats:["EAN13","EAN8","UPCA","UPCE"],tryHarder:true,maxNumberOfSymbols:1})})
+    /* Codice piccolo in una foto grande: se non si trova si riprova con più dettaglio. */
+    function look(max){return shrinkTo(file,max).then(function(c){var d=c.getContext("2d").getImageData(0,0,c.width,c.height);freeCanvas(c);return ZXingWASM.readBarcodes(d,{formats:["EAN13","EAN8","UPCA","UPCE"],tryHarder:true,maxNumberOfSymbols:1})})}
+    return look(1600).then(function(rs){return(rs||[]).some(function(x){return x.isValid})?rs:look(3000)})})
   .then(function(rs){var r=(rs||[]).filter(function(x){return x.isValid})[0];return r?r.text:""})}
 /* Open Food Facts: archivio libero dei prodotti del supermercato, si cerca col codice a barre. */
 function productByCode(code){return fetch("https://world.openfoodfacts.org/api/v2/product/"+encodeURIComponent(code)+".json?fields=product_name,product_name_it,generic_name_it,brands,quantity")
@@ -1845,7 +1875,8 @@ document.addEventListener("change",function(e){
     isay(ocrReady()?lab(0,0):"Preparo il lettore (la prima volta scarica circa 6 MB, poi resta sul telefono)...");
     ocrMany(fo,function(k,x){if(x||k||ocrReady())isay(lab(k,x))}).then(function(ps){var tx=$("#imp");if(!tx||run!==ocrRun)return;
       var full=ps.filter(function(x){return x.t.replace(/\s/g,"").length>=20}),good=full.filter(function(x){return x.c>=55});
-      if(!full.length){impTab("testo");$("#impst").textContent=(fo.length>1?"Nelle foto":"Nella foto")+" non vedo abbastanza testo. "+LIVETXT;return}
+      if(!full.length){impTab("testo");$("#impst").textContent=(fo.length>1?"Nelle foto":"Nella foto")+" non vedo abbastanza testo. "+(nativeOcr()?RETAKE:LIVETXT);return}
+      if(!good.length&&nativeOcr()){tx.value=joinPages(full.map(function(x){return x.t}));impTab("testo");$("#impst").textContent=(fo.length>1?"Queste foto si leggono":"Questa foto si legge")+" male. "+RETAKE+" Oppure correggi qui sotto quello che ho letto.";return}
       if(!good.length){tx.value="";impTab("testo");$("#impst").textContent="Non riesco a leggere bene "+(fo.length>1?"queste foto: forse sono scritte":"questa foto: forse è scritta")+" a mano. "+LIVETXT;tx.focus();return}
       impExtra=[fotoSkip(ps.filter(function(x){return good.indexOf(x)<0})),over?"Leggo al massimo "+MAXFOTO+" foto alla volta: le altre non le ho guardate.":""].filter(Boolean).join(" ");
       tx.value=good.length>1?joinPages(good.map(function(x){return x.t})):good[0].t.trim();runFree()}).catch(function(x){try{console.warn("ocr",x)}catch(z){}isay(x&&x.message||"Non riesco a leggere la foto.")});return}
