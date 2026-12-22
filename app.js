@@ -485,7 +485,9 @@ function importVideo(file){var run=++ocrRun,st=function(t){var s=$("#impst");if(
 function fotoSay(what,n){return function(k,x){return what+(n>1?" "+(k+1)+" di "+n:"")+"..."+(x?" "+Math.round(x*100)+"%":"")}}
 var RETAKE="Rifalla più da vicino, dritta e con più luce, poi riprova.";
 function fotoSkip(a){var m=a.map(function(x){return x.n});return!m.length?"":m.length===1?"La foto "+m[0]+" non si legge bene: l'ho saltata.":"Le foto "+m.slice(0,-1).join(", ")+" e "+m[m.length-1]+" non si leggono bene: le ho saltate."}
-var LIVETXT="Per la scrittura a mano usa l'iPhone: tocca la casella qui sotto e scegli “Scansiona testo”, oppure apri la foto in Foto, tieni premuto sul testo e copialo qui.";
+/* Android (app o browser): niente "Scansiona testo" dell'iPhone, c'è Google Lens. */
+var ANDR=/Android/i.test(navigator.userAgent||"");
+var LIVETXT=ANDR?"Per la scrittura a mano usa Google Lens: apri la foto con Lens, tocca Testo, seleziona tutto, Copia e incollalo qui.":"Per la scrittura a mano usa l'iPhone: tocca la casella qui sotto e scegli “Scansiona testo”, oppure apri la foto in Foto, tieni premuto sul testo e copialo qui.";
 var bcReady=false;
 function readCode(file){return loadScript(absUrl("vendor/barcode/zxing-reader.js")).then(function(){
     if(!bcReady){ZXingWASM.prepareZXingModule({overrides:{locateFile:function(p,pre){return/\.wasm$/.test(p)?absUrl("vendor/barcode/zxing_reader.wasm"):pre+p}}});bcReady=true}
@@ -616,7 +618,7 @@ function cleanState(s){
   if(s.week&&Array.isArray(s.week.extras))s.week.extras.forEach(function(e){e.price=nmb(e.price,0,1e4,0)});
   return s}
 function loadLocal(){try{var r=localStorage.getItem(LS);if(r)return JSON.parse(r)}catch(e){}return null}
-function saveLocal(){try{localStorage.setItem(LS,JSON.stringify(state))}catch(e){}}
+function saveLocal(){try{localStorage.setItem(LS,JSON.stringify(state))}catch(e){}if(window.CSCNativo)CSCNativo.aggiorna()}
 function touch(fast){state.updatedAt=Date.now();saveLocal();scheduleWrite(fast)}
 /* Fase 3: la sincronizzazione online sta in sync.js (Supabase). Qui si avvisa solo che lo stato è cambiato. */
 function scheduleWrite(fast){if(window.CSCSync&&CSCSync.active())CSCSync.changed(fast)}
@@ -929,7 +931,7 @@ function prepTips(r,i){var t=[],c=r.ings.filter(function(g){return g.a==="C"}).m
   t.push("Si comincia alle "+startTime(r)+" per mangiare alle "+state.dinnerTime+".");return t}
 function remindHtml(i){var d=state.week.dinners[i],r=recipe(d.rid);if(d.mode!=="cook"||!r||state.cooked[iso(new Date())])return"";
   var wn=whoName(d.who),me=d.who&&d.who===meId();
-  return'<section class="card stack remind"><div class="row sb"><span class="lab">Promemoria per stasera</span>'+(wn?'<span class="pill'+(me||d.who==="both"?" tk":"")+'">'+(d.who==="both"?"Cucinate insieme":me?"Cucini tu":"Cucina "+esc(wn))+'</span>':"")+'</div><ul class="tips">'+prepTips(r,i).map(function(x){return'<li>'+esc(x)+'</li>'}).join("")+'</ul><button class="btn sm" data-act="ics">Metti le cene nel calendario, con promemoria alle 16</button></section>'}
+  return'<section class="card stack remind"><div class="row sb"><span class="lab">Promemoria per stasera</span>'+(wn?'<span class="pill'+(me||d.who==="both"?" tk":"")+'">'+(d.who==="both"?"Cucinate insieme":me?"Cucini tu":"Cucina "+esc(wn))+'</span>':"")+'</div><ul class="tips">'+prepTips(r,i).map(function(x){return'<li>'+esc(x)+'</li>'}).join("")+'</ul>'+(window.CSCNativo&&CSCNativo.notifiche?(CSCNativo.notificheAccese()?'<p class="hint" style="margin:0">Notifiche accese: ti avviso nel pomeriggio e quando è ora di cominciare.</p>':'<button class="btn sm" data-act="ics">Avvisami con una notifica nel pomeriggio e all\'ora di cominciare</button>'):'<button class="btn sm" data-act="ics">Metti le cene nel calendario, con promemoria alle 16</button>')+'</section>'}
 /* File .ics: il telefono lo aggiunge al calendario e l'avviso arriva anche ad app chiusa. */
 function icsText(){var w=state.week,me=meId(),L=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Cosa si cena//IT","CALSCALE:GREGORIAN"],n=0,stamp=new Date().toISOString().replace(/[-:]/g,"").replace(/\.\d+/,"");
   function f(x){return String(x).replace(/[;,\x5c]/g,function(c){return"\x5c"+c}).replace(/\n/g,"\x5cn")}
@@ -966,7 +968,7 @@ function viewToday(){
   h+=monthCard(false);
   return h}
 
-function themeCard(){var t=window.CSCTheme?CSCTheme.get():"auto";return'<section class="card stack"><h2 style="margin:0">Aspetto</h2>'+seg("tema",[["auto","Come l\'iPhone"],["light","Chiaro"],["dark","Scuro"]],t).replace('class="seg"','class="seg wide"')+'</section>'}
+function themeCard(){var t=window.CSCTheme?CSCTheme.get():"auto";return'<section class="card stack"><h2 style="margin:0">Aspetto</h2>'+seg("tema",[["auto",ANDR?"Come il telefono":"Come l\'iPhone"],["light","Chiaro"],["dark","Scuro"]],t).replace('class="seg"','class="seg wide"')+'</section>'}
 function seasonCard(){var sn=seasonNow();if(!sn.length)return"";
   return'<section class="card stack season"><div class="row sb"><span class="lab">Di stagione a '+MONTHS[new Date().getMonth()]+'</span><span class="small muted">il menù le preferisce</span></div><div class="row" style="gap:6px">'+sn.map(function(n){return'<span class="pill mint">'+esc(n)+'</span>'}).join("")+'</div></section>'}
 function viewWeek(){
@@ -1093,7 +1095,7 @@ function viewTaste(){
 
 function renderTabs(){
   $("#tabs").innerHTML=TABS.map(function(t){return'<button type="button" data-act="tab" data-v="'+t[0]+'"'+(t[0]===tab?' aria-current="page"':"")+'><svg viewBox="0 0 24 24" aria-hidden="true">'+ICONS[t[0]]+'</svg>'+t[1]+'</button>'}).join("")}
-function viewTu(){return seg("tusec",[["gusti","Gusti"],["livello","Livello"],["scorciatoie","Siri"]],tuSec).replace('class="seg"','class="seg wide"')+(tuSec==="gusti"?viewTaste():tuSec==="scorciatoie"?viewShortcuts():viewLevel())}
+function viewTu(){return seg("tusec",[["gusti","Gusti"],["livello","Livello"],["scorciatoie",isAndroidApp()?"Scorciatoie":"Siri"]],tuSec).replace('class="seg"','class="seg wide"')+(tuSec==="gusti"?viewTaste():tuSec==="scorciatoie"?viewShortcuts():viewLevel())}
 function hchips(){var s=stats(),B=state.budget,left=Math.max(0,B.own-monthOwn());
   return'<button type="button" class="pill tk" data-act="tab" data-v="livello">Lv '+s.lvl+'</button><button type="button" class="pill mint" data-act="tab" data-v="livello">serie '+s.cur+'</button><button type="button" class="pill own" data-act="tab" data-v="spesa">'+Math.round(left)+' €</button>'}
 function renderMain(){
@@ -1820,7 +1822,8 @@ function shareLink(title,url){
   if(SP&&SP.share){SP.share({title:title,text:"Ricetta: "+title,url:url,dialogTitle:"Condividi la ricetta"}).catch(function(e){if(!/cancel/i.test(String(e&&e.message||e)))copy()});return}
   if(navigator.share){navigator.share({title:title,text:"Ricetta: "+title,url:url}).catch(function(e){if(!e||e.name!=="AbortError")copy()});return}
   copy()}
-function viewShortcuts(){var b=appBase();
+function isAndroidApp(){return!!(window.CSCNativo&&CSCNativo.android)}
+function viewShortcuts(){var b=appBase();if(isAndroidApp())return viewAndroid();
   function sc(t,say,steps,use){return'<section class="card stack"><h2 style="margin:0">'+t+'</h2>'+(say?'<p class="small muted" style="margin:0">'+say+'</p>':"")+'<ol class="steps">'+steps.map(function(s){return"<li>"+s+"</li>"}).join("")+'</ol>'+(use?'<p class="hint" style="margin:0">'+use+'</p>':"")+'</section>'}
   function cp(u){return'<span class="cpy"><code>'+esc(u)+'</code><button class="btn sm g" data-act="copy" data-v="'+esc(u)+'">Copia</button></span>'}
   return'<section class="card stack"><h2 style="margin:0">Scorciatoie e Siri</h2><p class="small muted" style="margin:0">Con l\'app Comandi Rapidi dell\'iPhone (è già installata) puoi salvare ricette da Safari e Instagram con Condividi, e chiedere a Siri la cena o aggiungere cose alla spesa. Ognuna si prepara una volta sola, in un paio di minuti.</p><p class="hint" style="margin:0">I comandi aprono l\'app in Safari: la prima volta entra con il tuo account anche lì, così vedi gli stessi dati.</p></section>'+
@@ -1840,6 +1843,14 @@ function viewShortcuts(){var b=appBase();
       "In <b>Comandi Rapidi</b> tocca <b>+</b> e chiama il comando <b>Cosa si cena stasera</b>.",
       "Aggiungi l'azione <b>Apri URL</b> con questo indirizzo:"+cp(b+"#stasera")],
       "Allo stesso modo: "+cp(b+"#adesso")+" per “Cosa cucino adesso?” e "+cp(b+"#piano")+" per preparare la settimana.")}
+/* Nell'app Android: niente Comandi Rapidi, ci sono widget, notifiche, Condividi e le scorciatoie dell'icona. */
+function viewAndroid(){var on=CSCNativo.notificheAccese();
+  function sc(t,say,steps){return'<section class="card stack"><h2 style="margin:0">'+t+'</h2>'+(say?'<p class="small muted" style="margin:0">'+say+'</p>':"")+(steps?'<ol class="steps">'+steps.map(function(s){return"<li>"+s+"</li>"}).join("")+'</ol>':"")+'</section>'}
+  return'<section class="card stack"><h2 style="margin:0">Notifiche</h2><p class="small muted" style="margin:0">'+(on?"Accese. Ti avviso nel pomeriggio con la cena di stasera, quando è ora di cominciare, la mattina se c'è da scongelare e il sabato per il menù nuovo. Seguono il menù da sole.":"Ti avviso nel pomeriggio con la cena di stasera, quando è ora di cominciare, la mattina se c'è da scongelare e il sabato per il menù nuovo.")+'</p><div class="row">'+(on?'<button class="btn sm" data-act="ntfoff">Spegni le notifiche</button>':'<button class="btn p" data-act="ics">Accendi le notifiche</button>')+'</div></section>'+
+    sc("Widget sulla Home","La cena di stasera e l'ora per cominciare, sempre sotto gli occhi. Toccalo e si apre l'app su stasera.",[
+      "Tieni premuto su uno spazio vuoto della schermata Home.","Tocca <b>Widget</b> e cerca <b>Cosa si cena</b>.","Trascinalo dove vuoi."])+
+    sc("Salva una ricetta con Condividi","Da Chrome, Instagram, la Galleria o qualsiasi app: tocca <b>Condividi</b> e scegli <b>Cosa si cena</b>. Un link diventa una ricetta, il testo pure, una foto di un libro viene letta.",null)+
+    sc("Scorciatoie dell'icona","Tieni premuta l'icona di Cosa si cena: trovi <b>Stasera</b>, <b>Aggiungi alla spesa</b>, <b>Cosa cucino adesso?</b> e <b>Prepara la settimana</b>. Puoi trascinarle sulla Home come icone a sé.",null)}
 /* Link speciali: #importa=, #aggiungi=, #frigo=, #stasera, #adesso, #piano, #aggiungi (e ?url= / ?text= dalla condivisione su Android). */
 function dec(s){try{return decodeURIComponent(s.replace(/\+/g," "))}catch(e){return s}}
 function routeFromLink(){var h="",q="";try{h=location.hash.slice(1);q=location.search}catch(e){}
@@ -1923,7 +1934,7 @@ document.addEventListener("click",function(e){
     case"cmvoice":cm.voice=!cm.voice;cm.said=-1;if(!cm.voice&&canSpeak())try{speechSynthesis.cancel()}catch(x){}renderCM();break;
     case"cmmic":cm.mic=!cm.mic;if(cm.mic)listenOn();else listenOff();renderCM();break;
     case"who":var dw=w.dinners[i];dw.who=dw.who===v?"":v;if(!dw.who)delete dw.who;touch();renderMain();break;
-    case"ics":var tx0=icsText();if(!tx0){toast("Non ci sono cene da cucinare (da te) nei prossimi giorni.");break}
+    case"ics":if(window.CSCNativo&&CSCNativo.notifiche){CSCNativo.attivaNotifiche();break}var tx0=icsText();if(!tx0){toast("Non ci sono cene da cucinare (da te) nei prossimi giorni.");break}
       var bl=new Blob([tx0],{type:"text/calendar"}),ua0=document.createElement("a");ua0.href=URL.createObjectURL(bl);ua0.download="cene-della-settimana.ics";document.body.appendChild(ua0);ua0.click();setTimeout(function(){URL.revokeObjectURL(ua0.href);ua0.remove()},2000);
       toast("Apri il file e tocca “Aggiungi tutto”: il calendario ti avvisa nel pomeriggio.");break;
     case"rshare":var rs0=recipe(el.dataset.rid);if(!rs0)break;shareLink(rs0.name,shareUrl(rs0));break;
@@ -1946,8 +1957,9 @@ document.addEventListener("click",function(e){
     case"planok":if(JSON.stringify(ov.bk)!==JSON.stringify(w.dinners))w.checked={};w.ok=1;ov=null;tab="spesa";shopSec="lista";shopTrip=1;try{history.replaceState(null,"","#spesa")}catch(x){}touch();renderOv();renderMain();window.scrollTo(0,0);toast("Settimana pronta: ecco la spesa.");break;
     case"aismv":var ao=aisleOrder(),ai=ao.indexOf(v),aj=ai+Number(el.dataset.d);if(ai>-1&&aj>=0&&aj<ao.length){ao.splice(ai,1);ao.splice(aj,0,v);state.aisles=ao;touch();renderMain()}break;
     case"aisreset":delete state.aisles;touch();renderMain();break;
+    case"ntfoff":if(window.CSCNativo)CSCNativo.spegniNotifiche();break;
     case"copy":if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(v).then(function(){toast("Copiato: incollalo nel comando.")},function(){prompt("Copia",v)});else prompt("Copia",v);break;
-    case"scanhint":impTab("testo");var ti=$("#imp");if(ti){ti.scrollIntoView({block:"center"});ti.focus()}var sh=$("#impst");if(sh)sh.textContent="Ora tocca ancora la casella qui sopra e scegli “Scansiona testo” (l\'icona con le righe dentro un riquadro): inquadra il quaderno e premi Inserisci. Poi tocca Compila.";break;
+    case"scanhint":impTab("testo");if(ANDR){var sh0=$("#impst");if(sh0)sh0.textContent=LIVETXT+" Poi tocca Compila.";var ti0=$("#imp");if(ti0)ti0.scrollIntoView({block:"center"});break}var ti=$("#imp");if(ti){ti.scrollIntoView({block:"center"});ti.focus()}var sh=$("#impst");if(sh)sh.textContent="Ora tocca ancora la casella qui sopra e scegli “Scansiona testo” (l\'icona con le righe dentro un riquadro): inquadra il quaderno e premi Inserisci. Poi tocca Compila.";break;
     case"imptab":impTab(v);break;
     case"impagain":impTab("link");var il0=$("#implink");if(il0){il0.value="";il0.focus()}break;
     case"implink":importLink((($("#implink")||{}).value||"").trim());break;
@@ -2105,8 +2117,22 @@ var fromLink=openFromHash();if(!fromLink)routeFromLink();
 /* Chi arriva con il link di una ricetta la vede subito: il benvenuto arriva la volta dopo. */
 if(welcomeNeeded()&&!(fromLink&&ov)){if(firstRun)welcomeStart();else try{localStorage.setItem(WK,"1")}catch(e){}}
 /* Installazione offline: registra il service worker (solo su https o localhost). */
-if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost")){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})});
+if("serviceWorker" in navigator&&!window.CSCNativo&&(location.protocol==="https:"||location.hostname==="localhost")){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})});
   /* Versione nuova installata: si ricarica la prossima volta che l'app va in secondo piano, mai mentre la stai usando. */
   var hadCtl=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener("controllerchange",function(){if(!hadCtl){hadCtl=true;return}
     document.addEventListener("visibilitychange",function rl(){if(document.visibilityState==="hidden"&&!cm){document.removeEventListener("visibilitychange",rl);location.reload()}})})}
+/* Android (app o browser): il pulsante della scrittura a mano parla di Google Lens. Fuori dalla riga di impBox per non toccarla. */
+if(ANDR){var impBox0=impBox;impBox=function(){return impBox0().replace("Scritta a mano? Scansiona con l'iPhone","Scritta a mano? Leggila con Google Lens")}}
+/* Ponte con l'app Android (nativo.js): quello che può leggere e fare. Sul sito CSCNativo non c'è. */
+if(window.CSCNativo)CSCNativo.collega({
+  stato:function(){return state},recipe:recipe,startTime:startTime,dateOfDinner:dateOfDinner,prepTips:prepTips,meId:meId,whoName:whoName,iso:iso,toast:toast,
+  ridisegna:function(){renderMain()},
+  cucina:function(rid){if(recipe(rid))startCook(rid,"d")},
+  importaFoto:function(file){ov=null;cm=null;tab="ricette";try{history.replaceState(null,"","#ricette")}catch(e){}renderMain();ov={type:"edit",id:null,err:""};renderOv();
+    var inp=$("#impocr");if(!inp)return;var dt=new DataTransfer();dt.items.add(file);inp.files=dt.files;inp.dispatchEvent(new Event("change",{bubbles:true}))},
+  indietro:function(){var b;if(cm){b=$('[data-act="cmexit"]');if(b){b.click();return true}}
+    if(ov){b=$('.sheet [data-act="closeov"]');if(b)b.click();else{ov=null;renderOv()}return true}
+    if(tab!=="oggi"){tab="oggi";try{history.replaceState(null,"","#oggi")}catch(e){}renderMain();window.scrollTo(0,0);return true}
+    return false}
+});
 })();
